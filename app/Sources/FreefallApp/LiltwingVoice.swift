@@ -137,6 +137,7 @@ final class LiltwingVoice {
         upload?.cancel()
         upload = nil
         clips = LiltwingClips()
+        queued.removeAll()
         clearConversation()
         endInterrupt()
         pending = false
@@ -177,21 +178,41 @@ final class LiltwingVoice {
             wasBusy = false
         }
         if speaking || upload != nil {
+            // Spoken replies would echo into the microphone, and a second command
+            // must not race an upload: only an explicit local interrupt counts.
             clips = LiltwingClips()
+            queued.removeAll()
             listenForStop(data)
             return
         }
         endInterrupt()
-        guard !pending, now >= blockedUntil else { clips = LiltwingClips(); return }
-        if !turns.awake(now) && (editor != nil || navigation != nil) { clearConversation() }
-        if sendDeadline > 0 && now >= sendDeadline {
-            clearConversation()
-            s.wingMessage = "Send confirmation expired. Nothing sent."
+        guard now >= blockedUntil else { clips = LiltwingClips(); queued.removeAll(); return }
+        // While the previous clip is still being recognized on device, keep
+        // segmenting instead of discarding speech, so "Hey Liltwing … open Safari"
+        // with a pause keeps its second half. Finished clips wait (at most two).
+        let idle = !pending
+        if idle {
+            if !turns.awake(now) && (editor != nil || navigation != nil) { clearConversation() }
+            if sendDeadline > 0 && now >= sendDeadline {
+                clearConversation()
+                s.wingMessage = "Send confirmation expired. Nothing sent."
+            }
+            advanceNavigation()
+            if !turns.awake(now) { draft.reset() }
+            if !turns.awake(now) && s.wingMessage == "Listening for a follow-up" { s.wingMessage = "Say “Hey Liltwing”" }
         }
-        advanceNavigation()
-        if !turns.awake(now) && !pending { draft.reset() }
-        if !turns.awake(now) && s.wingMessage == "Listening for a follow-up" { s.wingMessage = "Say “Hey Liltwing”" }
-        guard let pcm = clips.push(data), let recognizer,
+        if let pcm = clips.push(data), queued.count < 2 {
+            queued.append(Clip(pcm: pcm, front: foreground, busy: working))
+        }
+        guard idle, !queued.isEmpty else { return }
+        recognize(queued.removeFirst())
+    }
+
+    private struct Clip { let pcm: Data; let front: pid_t?; let busy: Bool }
+
+    private func recognize(_ clip: Clip) {
+        let pcm = clip.pcm
+        guard let recognizer,
               let buffer = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat, frameCapacity: AVAudioFrameCount(pcm.count / 2)),
               let dst = buffer.int16ChannelData?[0] else { return }
         buffer.frameLength = buffer.frameCapacity
@@ -202,8 +223,8 @@ final class LiltwingVoice {
         request.contextualStrings = ["Hey Liltwing", "Hey Freefall", "Jarvis", "Codex"]
         pending = true
         let token = generation
-        let front = foreground
-        let busy = working
+        let front = clip.front
+        let busy = clip.busy
         let id = UUID()
         clipID = id
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
@@ -228,6 +249,7 @@ final class LiltwingVoice {
         }
     }
     private var clipID: UUID?
+    private var queued: [Clip] = []
 
     private func route(_ local: String, pcm: Data, token: UUID, front: pid_t?, busy: Bool) {
         pending = false
@@ -240,7 +262,9 @@ final class LiltwingVoice {
         case .wake:
             guard !working else { return }
             state?.wingMessage = "Listening for a follow-up"
-            state?.session?.speaker?.speak("I'm listening.")
+            // A short chime instead of speech: a spoken reply mutes the microphone
+            // until it ends, and people start the command right after the wake phrase.
+            NSSound(named: "Tink")?.play()
             return
         case .transcribe: break
         case .command: return

@@ -16,7 +16,48 @@ public struct LiltwingTurns {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 
-    private static let wakeNames = ["hey liltwing", "hey lilt wing", "hey lilt wings", "hey freefall", "hey free fall"]
+    // Recognizers spell the invented name many ways ("Lil Twing", "Little Wing",
+    // "Lilt Wings"), so the name is matched by spelling distance, not a fixed list.
+    private static let wakeTargets = ["liltwing", "littlewing", "freefall"]
+    private static let greetings: Set<String> = ["hey", "hi", "hay"]
+    private static let fillers: Set<String> = ["okay", "ok", "oh", "um", "uh", "so"]
+
+    /// How many leading words form the wake phrase ("hey" plus a name that is
+    /// at most two edits from a wake target), or nil. One filler word may come first.
+    public static func wakeLength(_ phrase: String) -> Int? {
+        let tokens = phrase.split(separator: " ").map(String.init)
+        var start = 0
+        if start < tokens.count, fillers.contains(tokens[start]) { start += 1 }
+        guard start < tokens.count, greetings.contains(tokens[start]) else { return nil }
+        start += 1
+        var best: (distance: Int, count: Int)?
+        for count in 1...3 where start + count <= tokens.count {
+            let joined = tokens[start..<start + count].joined()
+            guard joined.count <= 12 else { break }
+            for target in wakeTargets {
+                let d = distance(joined, target)
+                if d <= 2, best.map({ d < $0.distance }) ?? true { best = (d, count) }
+            }
+        }
+        return best.map { start + $0.count }
+    }
+
+    /// Levenshtein distance.
+    public static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        var row = Array(0...b.count)
+        for (i, ca) in a.enumerated() {
+            var diagonal = row[0]
+            row[0] = i + 1
+            for (j, cb) in b.enumerated() {
+                let above = row[j + 1]
+                row[j + 1] = min(above + 1, row[j] + 1, diagonal + (ca == cb ? 0 : 1))
+                diagonal = above
+            }
+        }
+        return row[b.count]
+    }
+
     public static func addressedElsewhere(_ text: String) -> Bool {
         let padded = " " + words(text) + " "
         return ["jarvis", "jervis", "siri", "alexa", "hey google"].contains { padded.contains(" " + $0 + " ") }
@@ -26,13 +67,14 @@ public struct LiltwingTurns {
         let phrase = Self.words(text)
         guard !phrase.isEmpty else { return .ignore }
         if Self.addressedElsewhere(text) { reset(); return .ignore }
-        let name = Self.wakeNames.first { phrase == $0 || phrase.hasPrefix($0 + " ") }
-        guard name != nil || awake(now) else { return .ignore }
+        // Both the local and the cloud transcript must contain the wake phrase
+        // unless a conversation is already open.
+        let wake = Self.wakeLength(phrase)
+        guard wake != nil || awake(now) else { return .ignore }
         var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let name {
-            if phrase == name { extend(now); return .wake }
+        if let count = wake {
+            if count == phrase.split(separator: " ").count { extend(now); return .wake }
             // Preserve punctuation and case in dictated text.
-            let count = name.split(separator: " ").count
             let pattern = "^(?:[^\\p{L}\\p{N}]*[\\p{L}\\p{N}]+){" + String(count) + "}[ ,.!?:-]*"
             body = body.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
@@ -119,7 +161,10 @@ public enum LiltwingUpload {
         r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         r.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
         var body = Data()
-        for (name, value) in [("model", "whisper-large-v3"), ("language", "en"), ("temperature", "0")] {
+        // The prompt teaches Whisper the invented wake name's spelling. It holds
+        // no command, so an echoed prompt can only ever be a bare wake phrase.
+        for (name, value) in [("model", "whisper-large-v3"), ("language", "en"), ("temperature", "0"),
+                              ("prompt", "Hey Liltwing.")] {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))

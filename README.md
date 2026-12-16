@@ -10,7 +10,7 @@ The optional [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) estimat
 
 ## How conversations work
 
-Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freefall” phrase is also recognized. A command can follow in the same breath or in the next 30 seconds. Speak one request at a time.
+Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freefall” phrase is also recognized. Close spellings such as “Lil Twing” or “Little Wing” count, and an “okay” may come first. A chime means Liltwing is listening; start speaking right away. A command can follow in the same breath, after a pause, or in the next 30 seconds. Speak one request at a time.
 
 | Example | Intended behavior |
 | --- | --- |

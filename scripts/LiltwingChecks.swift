@@ -70,7 +70,30 @@ import Foundation
         precondition(r.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-only")
         let body = String(decoding: r.httpBody ?? Data(), as: UTF8.self)
         precondition(body.contains("whisper-large-v3"))
+        precondition(body.contains("name=\"prompt\"\r\n\r\nHey Liltwing.\r\n"))
         precondition(!body.contains("synthetic-only"))
+    }
+
+    func wakeSpellings() {
+        for phrase in ["Hey Lil Twing", "Hey, little wing.", "Hey lil wing", "Hey Lit Wing", "Hi Liltwing",
+                       "Okay, hey Liltwing", "Hay lil twin", "Hey Free Fall"] {
+            var t = LiltwingTurns()
+            precondition(t.evaluate(phrase, now: 0) == .wake, phrase)
+        }
+        for phrase in ["Hey wing", "Hey lil", "Hey little one", "Hey listen", "Hey there", "Hey lily, open Safari",
+                       "They said hey Liltwing", "Hey light"] {
+            var t = LiltwingTurns()
+            precondition(t.evaluate(phrase, now: 0) == .ignore, phrase)
+        }
+        // One breath: each recognizer may spell the name differently, but both must hear it.
+        var t = LiltwingTurns()
+        precondition(t.evaluate("Hey lil twing open Safari", now: 1) == .transcribe)
+        precondition(t.evaluate("Hey Little Wing, open Safari.", now: 2, cloud: true) == .command("open Safari."))
+        var u = LiltwingTurns()
+        precondition(u.evaluate("Hey lil twing open Safari", now: 1) == .transcribe)
+        precondition(u.evaluate("Open Safari.", now: 2, cloud: true) == .ignore)
+        precondition(LiltwingTurns.distance("kitten", "sitting") == 3)
+        precondition(LiltwingTurns.distance("", "abc") == 3 && LiltwingTurns.distance("abc", "") == 3)
     }
 
     func noiseRecovery() {
@@ -185,6 +208,7 @@ import Foundation
         suite.clipAndWav()
         suite.longUtteranceDiscarded()
         suite.LiltwingGroqUsesFixedHostAndNoKeyInBody()
+        suite.wakeSpellings()
         suite.noiseRecovery()
         suite.dictation()
         suite.references()
@@ -192,6 +216,6 @@ import Foundation
         suite.receipt()
         suite.quotaAndInterrupt()
         suite.codexChat()
-        print("Passed 15 offline Liltwing checks")
+        print("Passed 16 offline Liltwing checks")
     }
 }
