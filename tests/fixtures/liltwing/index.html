@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Liltwing · Local selection test</title>
+<style>
+body { font: 18px system-ui; max-width: 960px; margin: 5vh auto; padding: 0 24px; background:#102327; color:#f7fbfa }
+main { display:grid; grid-template-columns:repeat(3,1fr); gap:26px }
+main > * { font:inherit; font-weight:600; border:1px solid #8ed5c8; background:#164044; color:white; border-radius:16px; padding:28px 12px; text-align:center }
+output { display:block; padding:18px 0; color:#aaf2cc }
+button:disabled {opacity:.45} input {accent-color:#73e9c3}
+</style>
+<h1>Local gaze test</h1>
+<p>Top row should activate once. Middle row should require a repeat where supported. Bottom row should never activate.</p>
+<main>
+<button>Search</button>
+<a href="#guide"><span>Read guide</span></a>
+<button aria-label="Next page"><span>Next page</span></button>
+<button>Custom view</button>
+<label><input type="checkbox" aria-label="Grid layout"> Grid layout</label>
+<button>Details panel</button>
+<button>Delete item</button>
+<button disabled>Disabled</button>
+<button aria-label="Send"><span>Send</span></button>
+</main>
+<output aria-live="polite">No activations</output>
+<p id="guide">The guide link stays on this page. All controls are simulations.</p>
+<script>
+let n = 0
+document.querySelector('main').addEventListener('click', event => {
+  const item = event.target.closest('a,button,input')
+  if (!item) return
+  document.querySelector('output').textContent = (++n) + ' activations · last control ' +
+    (item.getAttribute('aria-label') || item.textContent)
+})
+</script>
+</html>

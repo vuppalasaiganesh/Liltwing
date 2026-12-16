@@ -28,6 +28,37 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private weak var state: AppState?
     private var pointer: WingPointer?
     @Published var voice = false
+    @Published var learning = false
+    private var poses: [Double] = []
+    private var pinchModel: WingPinchModel?
+
+    func trainPinch() {
+        guard calibrated, pointer == nil else { return }
+        poses = []; learning = true; start = now
+        pinch = WingPinch()
+        prompt = "Hold thumb and index finger apart in view"
+    }
+
+    private func trainFrame(_ ratio: Double?, at t: Double) {
+        if t - start > 8 {
+            learning = false; poses = []
+            prompt = "Training timed out. Previous settings retained."
+            return
+        }
+        guard t - start > 1.2, let ratio else { return }
+        poses.append(ratio)
+        if poses.count == 10 {
+            prompt = "Now pinch thumb and index finger together and hold"
+            start = t
+        } else if poses.count == 20 {
+            learning = false
+            if let fit = WingPinchModel(spread: Array(poses.prefix(10)),closed: Array(poses.suffix(10))) {
+                pinchModel = fit
+                prompt = "Pinch learned for this session. Try it on a tile."
+            } else { prompt = "Inconsistent samples. Previous settings retained. Try again." }
+            poses = []
+        }
+    }
     var calibrated: Bool { model != nil && tested == 9 && hits >= 7 }
 
     private var eligible: Bool {
@@ -40,7 +71,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func arm() {
-        guard calibrated, pointer == nil, let window, window.isKeyWindow, let screen = window.screen,
+        guard calibrated, !learning, pointer == nil, let window, window.isKeyWindow, let screen = window.screen,
               NSScreen.screens.count == 1, eligible, AXIsProcessTrusted() else {
             prompt = "Connect in Background and Screen mode with confirmations, Accessibility and one display."
             return
@@ -54,7 +85,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 guard let self, let owner else { return false }
                 return self.active && self.eligible && self.state?.session === owner
             }, end: { [weak self] in self?.close() })
-        do { try input.start(voice: voice, device: state?.chosenMicrophone) }
+        do { try input.start(voice: voice, device: state?.chosenMicrophone, model: pinchModel) }
         catch { input.stop(); prompt = "On-device English speech unavailable. Try pinch only."; return }
         pointer = input
         stable = 0; palm = WingPalm(); samples = []
@@ -83,6 +114,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func stop(_ reason: String = "Camera off") {
         pointer?.stop(); pointer = nil
         voice = false
+        poses = []; learning = false; pinchModel = nil
         sessionID = UUID()
         camera?.stop()
         camera = nil
@@ -179,6 +211,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             }
             return
         }
+        if learning { trainFrame(ratio, at: t); return }
         if let pointer {
             guard let window, let screen = NSScreen.screens.first else { close(); return }
             if palm.update(spread: ratio, extensions: extensions) { close(); return }
@@ -188,7 +221,8 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             samples.append(eyes)
             if samples.count > 3 { samples.removeFirst() }
             guard samples.count == 3, let sample = WingEyes.median(samples),
-                  let model, let pos = model.position(sample), model.region(eyes) == model.region(sample) else {
+                  let model, let pos = model.position(sample), let raw = model.position(eyes),
+                  hypot(pos.x-raw.x,pos.y-raw.y) < 0.32 else {
                 pointer.update(nil, ratio: nil, captured: captured); return
             }
             // Map the measured grid centers to Quartz points, including the header and padding.
@@ -207,7 +241,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if held != region { held = region; stable = 0; palm = WingPalm(); pinch = WingPinch() }
         stable += 1
         live = stable >= 3 ? region : nil
-        if pinch.update(ratio), live != nil { selected = region }
+        if pinch.update(ratio, model: pinchModel), live != nil { selected = region }
     }
 }
 
@@ -224,7 +258,8 @@ private struct WingGrid: View {
                 if !lab.active {
                     Toggle("Local voice for clicks", isOn: $lab.voice).fixedSize()
                 }
-                if lab.calibrated {
+                if lab.calibrated && !lab.learning {
+                    Button("Train pinch") { lab.trainPinch() }
                     Button("Arm desktop clicks") { lab.arm() }
                 }
                 if lab.active { Button("Stop camera") { lab.stop() } }

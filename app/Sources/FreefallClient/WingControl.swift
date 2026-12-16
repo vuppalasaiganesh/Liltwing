@@ -7,10 +7,17 @@ public struct WingControl {
     public let frame: CGRect
     public let name: String
     private let window, button: AXNode
+    private let match: WingHit.Match?
+    private let web: AXNode?
+    public var repeatRequired: Bool { match?.repeatRequired ?? false }
+    private func sameDocument(_ other: WingControl) -> Bool {
+        if let web, let rhs = other.web { return CFEqual(web.element,rhs.element) }
+        return web == nil && other.web == nil
+    }
     private let pid: pid_t
 
     public func same(_ other: WingControl) -> Bool {
-        pid == other.pid && frame == other.frame && name == other.name &&
+        match == other.match && sameDocument(other) && pid == other.pid && frame == other.frame && name == other.name &&
         CFEqual(window.element,other.window.element) && CFEqual(button.element,other.button.element)
     }
 
@@ -19,7 +26,7 @@ public struct WingControl {
               let focused = AXNode.application(pid: pid).node(kAXFocusedWindowAttribute),
               CFEqual(focused.element,window.element),
               var hit = AXNode.systemWide.element(at: CGPoint(x: frame.midX,y: frame.midY)) else { return false }
-        for _ in 0..<4 {
+        for _ in 0..<12 {
             if CFEqual(hit.element,button.element) { return true }
             guard let parent = hit.parent else { break }
             hit = parent
@@ -29,14 +36,63 @@ public struct WingControl {
 
     public static func resolve(gaze: CGPoint, grid: CGRect) -> Self? {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
-              let bundle = app.bundleIdentifier, WingSelection.apps.contains(bundle) else { return nil }
+              let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let pid = app.processIdentifier
         let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.06)
         guard let window = root.node(kAXFocusedWindowAttribute), window.subrole == "AXStandardWindow",
               window.attr(kAXModalAttribute) as? Bool != true,
               let rect = window.frame, rect.contains(gaze) else { return nil }
+        // Use the system hit test, including browser accessibility trees. Reading
+        // only the ancestor path avoids enumerating an entire page or document.
+        let system = AXNode.systemWide
+        guard var current = system.element(at: gaze), current.pid == pid else { return nil }
+        var nodes: [AXNode] = [], path: [WingHit] = []
+        var web: AXNode?
+        let limit = ProcessInfo.processInfo.systemUptime + 0.16
+        for _ in 0..<36 {
+            guard current.pid == pid, ProcessInfo.processInfo.systemUptime < limit else { return nil }
+            AXUIElementSetMessagingTimeout(current.element, 0.06)
+            let role = current.role
+            guard !role.isEmpty else { return nil }
+            nodes.append(current)
+            if role == "AXWindow" {
+                guard CFEqual(current.element,window.element) else { return nil }
+                path.append(WingHit(role))
+                break
+            }
+            let subrole = current.subrole
+            if ["AXTextField","AXTextArea","AXSecureTextField"].contains(role) || subrole == "AXSecureTextField" ||
+                current.attr("AXProtectedContent") as? Bool == true { return nil }
+            if role == "AXWebArea" { web = current }
+            let pressable = current.actions.contains(kAXPressAction)
+            let named = pressable || role == "AXStaticText" || role == "AXImage"
+            var labels = named ? [current.title,current.label] : []
+            if role == "AXStaticText" { labels.append(current.value ?? "") }
+            let url = (pressable || role == "AXWebArea") ? current.attr(kAXURLAttribute) : nil
+            path.append(WingHit(role, subrole: subrole, names: labels,
+                                url: (url as? URL)?.absoluteString ?? (url as? String),
+                                enabled: (current.attr(kAXEnabledAttribute) as? Bool) ?? (role == "AXLink"),
+                                pressable: pressable))
+            guard let parent = current.parent else { return nil }
+            current = parent
+        }
+        guard path.last?.role == "AXWindow" else { return nil }
+        if let hit = WingHit.match(path,app: bundle) {
+            let node = nodes[hit.index]
+            guard let frame = node.frame, !frame.isEmpty, frame.contains(gaze),
+                  rect.contains(frame), grid.contains(frame), frame.width * frame.height <= grid.width * grid.height * 0.45
+            else { return nil }
+            let control = Self(frame: frame,name: hit.name,window: window,button: node,match: hit,web: web,pid: pid)
+            return control.visible() ? control : nil
+        }
+        // Only snap empty toolbar space or calculator background. Never redirect
+        // a blocked, unlabelled, ambiguous or web hit to an adjacent control.
         let calc = bundle == "com.apple.calculator"
+        guard WingSelection.apps.contains(bundle), web == nil,
+              calc || path.contains(where: { $0.role == "AXToolbar" }),
+              path.allSatisfy({ ["AXGroup","AXWindow","AXToolbar","AXSplitGroup"].contains($0.role) }),
+              !nodes.contains(where: { $0.actions.contains(kAXPressAction) }) else { return nil }
         let deadline = ProcessInfo.processInfo.systemUptime + 0.12
         var stack = [(window,false,0)], frames: [CGRect] = [], options: [Self?] = []
         var visited = 0
@@ -55,7 +111,7 @@ public struct WingControl {
                    node.actions.contains(kAXPressAction) {
                     let names = [node.title,node.label].filter { !$0.isEmpty }
                     if let name = names.first, names.allSatisfy({ WingSelection.permits(app: bundle, name: $0, toolbar: toolbar) }) {
-                        allowed = Self(frame: frame, name: name, window: window, button: node, pid: pid)
+                        allowed = Self(frame: frame, name: name, window: window, button: node, match: nil, web: nil, pid: pid)
                     }
                 }
                 options.append(allowed)

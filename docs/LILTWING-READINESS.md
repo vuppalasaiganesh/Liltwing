@@ -80,20 +80,29 @@ Generate a blank scorecard with `python3 scripts/liltwing_compare.py --template 
 1. Use one display, a supported built-in camera and a disposable session. Connect Liltwing in Background mode with Screen capture scope, confirmations and Accessibility enabled. Stop regular hands-free, Live and push-to-talk. Start with Calculator open.
 2. In Settings → Voice → Open gaze lab, optionally check **Local voice for clicks** before choosing **Start camera test**. Respond to permission prompts and choose Start again as needed. Voice requires microphone permission and on-device English recognition. Pinch works independently.
 3. Follow the nine dots with a steady head. A second pass visits the same positions in a different order with fresh samples. Uncertain readings count as misses. Fewer than seven hits stops the preview. This is a provisional repeatability check at known positions. It cannot establish arbitrary pixel precision.
-4. In preview, pinch to mark a tile and hold a palm to clear. **Arm desktop clicks** hides the grid and enables real presses until stopped. Bring the test app to the foreground. Look at a supported button until a teal outline appears. Check the target in the floating bar. If it is wrong, look away.
-5. Keep looking and say “click that”, “click it” or “select that” with local voice enabled. Alternatively, spread thumb and index finger after the outline appears, then pinch for three samples. No wake word is needed while armed. Nearby speech can trigger a press. A reported press request does not verify that the target app acted on it.
+4. In preview, pinch to mark a tile and hold a palm to clear. Optionally choose **Train pinch**, spread thumb and index finger, then pinch when prompted. Hold each pose until the prompt changes. Unstable samples keep the previous settings. **Arm desktop clicks** hides the grid and enables real presses until stopped. Bring the test app to the foreground. Look at a supported button until a teal outline appears. Check the target in the floating bar. If it is wrong, look away.
+5. Keep looking and say “click that”, “click it” or “select that” with local voice enabled. Alternatively, spread thumb and index finger after the outline appears, then pinch for three samples. No wake word is needed while armed. Nearby speech can trigger a press. When the bar asks for a repeat, repeat the same action within five seconds without changing targets. A second pinch requires spreading your fingers again. A reported press request does not verify that the target app acted on it.
 6. Stop with the floating Stop button, hold an open palm for eight samples, or say “stop tracking” with voice enabled. The three-minute limit includes calibration. During preview, focus loss also ends capture. While armed, switching apps invalidates the highlight and a new target must stabilize.
 
 ### Scope and safeguards
 
 Apple Vision estimates eye and hand landmarks locally. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The gaze module uses Accessibility geometry and labels, with no screen image or camera recording, remote inference or identity matching. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
 
-| Foreground app | Eligible native buttons |
-| --- | --- |
-| Safari, Finder, Preview | English toolbar labels for back, forward, new tab, search, sidebar, zoom and page navigation where exposed |
-| Calculator | Single digits, decimal point and basic arithmetic where exposed |
+#### Personal models
 
-The client ranks nearby controls, including disallowed ones, then rejects unclear matches. A gap under 14 points between the two nearest distances blocks selection. The maximum distance to a control is 9% of the shorter display dimension, capped at 80 points. A stable match for at least 550 ms creates a single-use highlight. Speech must start with a valid highlight. A lost or changed target invalidates pending confirmation. The client checks the foreground process, focused window, element identity, label, geometry and center hit before requesting AXPress. There is no coordinate fallback, retry or general-purpose planner in this path. A failed press also consumes the highlight.
+The gaze estimator fits a linear transformation to nine median eye positions, then validates the regions with fresh samples. Desktop selection tracks the continuous fitted position, including between tiles. An unstable estimate drops the target. Without pinch training, fixed finger-distance thresholds apply. Optional training uses thumb-to-index distance normalized by palm width. It fits two class centers from eight examples per pose, checks two additional examples per pose and rejects weak separation. An uncertain classification cannot complete a pinch. The three-sample hold and spread-to-rearm checks remain in place. The open palm uses fixed geometry. Samples and models expire on stop. These checks do not measure accuracy across people.
+
+#### Targeting and confirmation
+
+The direct path starts at the system hit under the gaze point. It examines up to 36 ancestors within a bounded time budget, looking for a single enabled, labelled AXPress target in the foreground process and focused standard window. Supported roles include buttons, links, tabs, switches, checkboxes, radio buttons, menus, rows and cells when the app exposes the required action. Text and icons can identify a parent control. Web pages can expose different trees in different browsers. Recognized secure fields, sensitive labels, dialogs, conflicting nested controls, missing link destinations and non-HTTP(S) links are excluded. The document and destination URLs, when present, are compared in memory. They are never spoken or logged by this module.
+
+Familiar navigation labels and HTTP(S) links can use one activation. Other controls require a second input of the same kind within five seconds. This heuristic cannot recognize all side effects, misleading labels or languages. A site can change what a control does without changing its appearance. Use the prototype with disposable data and keep sensitive content out of the test session.
+
+Proximity snapping remains limited to the original Finder, Preview and Safari toolbars and Calculator. A gap below 14 points between nearest distances blocks snapping. The maximum distance is 9% of the shorter display dimension, capped at 80 points. Direct web hits never trigger a nearest-button fallback. A stable match for at least 550 ms creates a single-use highlight. The client checks the process, window, web area, destination, element identity, label, geometry and center hit again before AXPress. A failed press consumes the highlight. No raw coordinate click or automatic retry follows.
+
+#### Local browser fixture
+
+From the repository root, run `python3 -m http.server 8769 --bind 127.0.0.1 --directory tests/fixtures/liltwing` on an approved test machine. Visit `http://127.0.0.1:8769/` with Safari, Chrome and Firefox separately. The page has no external assets or form submissions. Check the activation counter after each row. Repeat with scrolling, page zoom, switched tabs, obscured controls and lost tracking. Stop the server with Control-C. Do not use the file URL because links to non-HTTP(S) destinations are deliberately excluded.
 
 ### Verification boundary
 
@@ -108,3 +117,7 @@ Before release, measure missed and incorrect selections, accidental presses per 
 - Swift suites passed 452 tests and skipped three opt-in integrations.
 - Python passed 2,790 tests and skipped 36. One asyncio transport cleanup warning appeared during the full run. All 37 tests in the reported file passed on a focused rerun with that warning treated as an error. The original warning's cause remains unresolved.
 - No live camera, microphone, desktop button or Skydive trial was performed.
+
+### Cross-app targeting and personalized pinch run · 16 December 2026
+
+The expanded implementation passed 2,790 Python tests with 36 skipped and 452 Swift tests with three skipped. The native build, temporary client signature and identity, 16 offline checks, 30 command replays and synthetic gesture and targeting checks passed. The new cases include personalized classification, rejected training examples, nested links, changed destinations, mismatched input types, unsupported roles and confirmation expiry. The fixture markup and counter were checked with a parser and mock events. No actual browser, app press, camera or microphone was used in those checks. Real-world support remains unverified.

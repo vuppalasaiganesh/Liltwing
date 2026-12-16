@@ -43,7 +43,8 @@ public struct WingGaze {
         guard samples.indices.filter({ region(samples[$0]) == $0 }).count >= 7 else { return nil }
     }
     public func region(_ sample: WingEyes) -> Int? {
-        guard let point = position(sample) else { return nil }
+        guard let point = position(sample),
+              abs(abs(point.x - 1) - 0.5) > 0.08, abs(abs(point.y - 1) - 0.5) > 0.08 else { return nil }
         return 3 * Int(point.y.rounded()) + Int(point.x.rounded())
     }
     /// Fractional tile coordinates. Centers run from zero to two.
@@ -51,7 +52,7 @@ public struct WingGaze {
         guard sample.near(center) else { return nil }
         func index(_ axis: CGPoint) -> Double? {
             let value = axis.x * (sample.x - center.x) + axis.y * (sample.y - center.y)
-            guard abs(value) <= 1.5, abs(abs(value) - 0.5) > 0.08 else { return nil }
+            guard abs(value) < 1.5 else { return nil }
             return value + 1
         }
         guard let col = index(horizontal), let row = index(vertical) else { return nil }
@@ -64,10 +65,11 @@ public struct WingPinch {
     private var count = 0
     public init() {}
     /// Require a visible spread first. Tracking loss disarms until a new spread.
-    public mutating func update(_ ratio: Double?) -> Bool {
+    public mutating func update(_ ratio: Double?, model: WingPinchModel? = nil) -> Bool {
         guard let ratio, ratio.isFinite, ratio >= 0 else { self = Self(); return false }
-        if ratio > 0.65 { armed = true }
-        count = armed && ratio < 0.30 ? count + 1 : 0
+        let pose = model?.predict(ratio) ?? (ratio > 0.65 ? .spread : (ratio < 0.30 ? .closed : .uncertain))
+        if pose == .spread { armed = true }
+        count = armed && pose == .closed ? count + 1 : 0
         guard count >= 3 else { return false }
         self = Self()
         return true
@@ -83,5 +85,28 @@ public struct WingPalm {
               extensions.allSatisfy({ $0.isFinite && $0 > 1.18 }) else { count = 0; return false }
         count = min(count + 1, 9)
         return count == 8
+    }
+}
+
+/// Session-only two-class nearest-centroid classifier. Learn from ten labelled
+/// hand poses per class, keeping the last two in each group for a sanity check.
+public struct WingPinchModel {
+    public enum Pose { case spread, closed, uncertain }
+    private let wide, narrow: Double
+    public init?(spread: [Double], closed: [Double]) {
+        guard spread.count == 10, closed.count == 10,
+              (spread + closed).allSatisfy({ $0.isFinite && (0...4).contains($0) }) else { return nil }
+        wide = spread.prefix(8).reduce(0,+) / 8
+        narrow = closed.prefix(8).reduce(0,+) / 8
+        guard wide >= 0.55, narrow <= 0.40, wide - narrow >= 0.35,
+              spread.allSatisfy({ predict($0) == .spread }),
+              closed.allSatisfy({ predict($0) == .closed }) else { return nil }
+    }
+    public func predict(_ ratio: Double) -> Pose {
+        guard ratio.isFinite && ratio >= 0 else { return .uncertain }
+        let margin = (abs(ratio - narrow) - abs(ratio - wide)) / (wide - narrow)
+        if margin >= 0.35 && ratio >= 0.5 { return .spread }
+        if margin <= -0.35 && ratio <= 0.44 { return .closed }
+        return .uncertain
     }
 }

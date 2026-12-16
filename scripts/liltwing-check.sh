@@ -12,4 +12,6 @@ swiftc -swift-version 5 Sources/FreefallCore/WingGaze.swift ../scripts/WingGazeC
 .build/wing-gaze-checks
 swiftc -swift-version 5 Sources/FreefallCore/{Liltwing,WingGaze,WingSelection}.swift ../scripts/WingSelectionChecks.swift -o .build/wing-selection-checks
 .build/wing-selection-checks
+swiftc -swift-version 5 Sources/FreefallCore/{Liltwing,WingSelection}.swift ../scripts/WingSurfaceChecks.swift -o .build/wing-surface-checks
+.build/wing-surface-checks
 swift build --disable-sandbox --jobs 2 --target FreefallApp

@@ -18,6 +18,18 @@ import Foundation
         var pinch = WingPinch()
         let sequence: [Double?] = [0,0,0,1,0,0,nil,0,0,0,1,0,0,0,0,0,0,1,0,0,0]
         precondition(sequence.indices.filter { pinch.update(sequence[$0]) } == [13,20])
+        precondition(fit.position(eye(0.5, 0)) != nil)
+        let spread = [0.82,0.87,0.88,0.84,0.87,0.83,0.82,0.81,0.9,0.83]
+        let closed = [0.31,0.32,0.33,0.31,0.32,0.35,0.31,0.33,0.34,0.31]
+        let model = WingPinchModel(spread: spread, closed: closed)!
+        precondition(model.predict(0.32) == .closed && model.predict(0.55) == .uncertain)
+        precondition(model.predict(0.95) == .spread)
+        precondition(WingPinchModel(spread: spread, closed: spread) == nil)
+        precondition(WingPinchModel(spread: spread, closed: Array(closed.prefix(9)) + [0.88]) == nil)
+        precondition(WingPinchModel(spread: [], closed: closed) == nil)
+        var personalized = WingPinch()
+        let trial = [0.9,0.32,0.32,0.32,0.32]
+        precondition(trial.indices.filter { personalized.update(trial[$0],model:model) } == [3])
         var palm = WingPalm()
         let open = [1.3, 1.4, 1.3, 1.25]
         for _ in 0..<10 { precondition(!palm.update(spread: 1, extensions: [1.3,1.3,1.3])) }

@@ -13,7 +13,9 @@ final class WingPointer {
     private var utterance: UUID?
     private var requestID: UUID?
     private var dwell = WingDwell()
+    private var intent = WingIntent()
     private var pinch = WingPinch()
+    private var pinchModel: WingPinchModel?
     private var candidate: WingControl?
     private var point = CGPoint.zero
     private let screen: NSScreen
@@ -36,7 +38,8 @@ final class WingPointer {
         self.screen = screen; self.grid = grid; self.allowed = allowed; self.end = end
     }
 
-    func start(voice: Bool, device: UInt32?) throws {
+    func start(voice: Bool, device: UInt32?, model: WingPinchModel?) throws {
+        pinchModel = model
         if voice {
             guard let local = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
                   local.supportsOnDeviceRecognition, local.isAvailable else { throw CocoaError(.featureUnsupported) }
@@ -93,7 +96,7 @@ final class WingPointer {
         outline.orderOut(nil); bar.orderOut(nil)
     }
     private func clear() {
-        candidate = nil; pinch = WingPinch(); dwell.observe(nil,now: now)
+        candidate = nil; intent = WingIntent(); pinch = WingPinch(); dwell.observe(nil,now: now)
         outline.orderOut(nil)
         status.stringValue = mic.running ? "Camera + mic • Waiting for one clear target" : "Camera • Waiting for one clear target"
     }
@@ -116,16 +119,24 @@ final class WingPointer {
                 guard !bar.frame.intersects(frame) else { clear(); return }
                 outline.setFrame(frame, display: true)
                 outline.orderFrontRegardless()
-                status.stringValue = (mic.running ? "Camera + mic • Click that or pinch • " : "Camera • Pinch • ") + next.name
+                let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
+                let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")
+                status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + next.name
             }
         }
         guard let ticket = dwell.ticket else { return }
-        if pinch.update(ratio) { select(ticket) }
+        if pinch.update(ratio, model: pinchModel) { select(ticket, via: .pinch) }
     }
 
-    private func select(_ token: UUID?) {
+    private func select(_ token: UUID?, via: WingIntent.Input) {
         guard valid, outline.isVisible, bar.isVisible, now - lastFrame < 0.5, let target = candidate,
-              dwell.consume(token,now: now) else { return }
+              let token, token == dwell.ticket else { return }
+        guard intent.confirm(token,via: via,repeatRequired: target.repeatRequired,now: now) else {
+            status.stringValue = "Repeat same input in 5s • " + target.name
+            pinch = WingPinch()
+            return
+        }
+        guard dwell.consume(token,now: now) else { return }
         outline.orderOut(nil)
         let pressed = target.press(gaze: point,grid: grid) { self.valid && self.now - self.lastFrame < 0.5 }
         clear()
@@ -153,7 +164,7 @@ final class WingPointer {
                 guard let self, self.requestID == id else { return }
                 self.requestID = nil; self.recognition = nil
                 guard error == nil, let text = result?.bestTranscription.formattedString else { return }
-                if WingSelection.voice(text) { self.select(token) }
+                if WingSelection.voice(text) { self.select(token, via: .voice) }
                 else if ["stop","stop tracking","go to sleep","liltwing stop"].contains(LiltwingTurns.words(text)) {
                     self.end()
                 }

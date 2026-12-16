@@ -8,7 +8,11 @@ A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://g
 
 The [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) starts in preview. After calibration, **Arm desktop clicks** enables real presses in supported apps. Wait for the teal outline on the intended button. Say **“click that”** with local voice enabled, or spread your thumb and index finger and then pinch. Holding an open palm stops tracking. Looking alone never presses a button.
 
-The prototype uses macOS Accessibility to find English navigation buttons in Safari, Finder and Preview toolbars, plus selected Calculator keys. Web pages and arbitrary on-screen objects are excluded. It uses a separate on-device voice listener without a wake word while armed. Regular hands-free mode must be off. Camera and microphone use are opt-in. Accuracy on real people and actual application behavior remain unverified.
+Liltwing uses macOS Accessibility to find labelled buttons, links, tabs and other pressable controls across apps and browser pages. It follows the visible control under your gaze. A teal outline shows the actual target. Familiar navigation buttons and ordinary HTTP(S) links can be pressed once. When prompted, repeat the same input within five seconds for an unfamiliar control. Recognized sensitive actions are blocked. Labels can be misleading, so check the outline and use disposable data during testing.
+
+Apple Vision finds eye and hand landmarks. Nine-point calibration fits a personal gaze model. **Train pinch** optionally learns from your own finger spacing in memory. No camera frames or gesture samples are sent to a provider. This separate local voice listener needs no wake word while armed. Regular hands-free mode must be off.
+
+The prototype requires a standard foreground window on one display. Apps and websites must expose the target through Accessibility. Canvas-only content, many embedded frames, controls without usable labels and protected fields may have no selectable target. No coordinate-click fallback is used. Real accuracy and compatibility remain unmeasured.
 
 ## How conversations work
 
