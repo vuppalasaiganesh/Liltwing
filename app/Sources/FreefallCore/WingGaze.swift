@@ -3,7 +3,9 @@ import Foundation
 /// Eye coordinates relative to each eye, plus face position and apparent size.
 public struct WingEyes {
     public let x, y, cx, cy, scale: Double
-    public init(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ scale: Double) {
+    let opening: Double
+    public init(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ scale: Double, opening: Double = 0) {
+        self.opening = opening
         self.x = x; self.y = y; self.cx = cx; self.cy = cy; self.scale = scale
     }
     public func near(_ other: Self) -> Bool {
@@ -14,7 +16,7 @@ public struct WingEyes {
         func mid(_ key: KeyPath<Self, Double>) -> Double {
             samples.map { $0[keyPath: key] }.sorted()[samples.count / 2]
         }
-        return Self(mid(\.x), mid(\.y), mid(\.cx), mid(\.cy), mid(\.scale))
+        return Self(mid(\.x), mid(\.y), mid(\.cx), mid(\.cy), mid(\.scale),opening:mid(\.opening))
     }
 }
 
@@ -23,24 +25,52 @@ public struct WingEyes {
 public struct WingGaze {
     private let center: WingEyes
     private let horizontal, vertical: CGPoint
+    private let useOpening: Bool
     public init?(_ samples: [WingEyes]) {
-        guard samples.count == 9, let root = WingEyes.median(samples),
-              samples.allSatisfy({ $0.near(root) }) else { return nil }
-        center = root
-        func axis(_ coordinate: (Int) -> Int) -> CGPoint {
-            var dx = 0.0, dy = 0.0
-            for i in 0..<9 {
-                dx += Double(coordinate(i) - 1) * samples[i].x
-                dy += Double(coordinate(i) - 1) * samples[i].y
+        // Pupil height can be nearly constant when the lid moves with the eye.
+        // Only use lid aperture if pupil calibration failed. Validate on fresh dots.
+        if let fit = Self(samples,aperture:false) { self = fit; return }
+        guard samples.allSatisfy({ $0.opening > 0.08 }),
+              let fit = Self(samples,aperture:true) else { return nil }
+        self = fit
+    }
+    private init?(_ samples: [WingEyes], aperture: Bool) {
+        guard samples.count == 9, let root = WingEyes.median(samples) else { return nil }
+        // Try the complete grid first. A blink or a head shift on one dot
+        // should not bias both axes. Keep the independent nine-dot check.
+        for omitted in -1..<9 {
+            let ids = samples.indices.filter { $0 != omitted }
+            guard ids.allSatisfy({ samples[$0].near(root) }) else { continue }
+            let n = Double(ids.count)
+            let x = ids.reduce(0.0) { $0 + Double($1 % 3 - 1) } / n
+            let y = ids.reduce(0.0) { $0 + Double($1 / 3 - 1) } / n
+            var xx = 0.0, yy = 0.0, xy = 0.0
+            var hx = 0.0, hy = 0.0, vx = 0.0, vy = 0.0
+            var mx = 0.0, my = 0.0
+            for i in ids {
+                let col = Double(i % 3 - 1) - x, row = Double(i / 3 - 1) - y
+                let s = samples[i]
+                xx += col*col; yy += row*row; xy += col*row
+                let height = aperture ? s.opening : s.y
+                hx += col*s.x; hy += col*height; vx += row*s.x; vy += row*height
+                mx += s.x; my += height
             }
-            return CGPoint(x: dx / 6, y: dy / 6)
+            let d = xx*yy - xy*xy
+            let h = CGPoint(x:(yy*hx-xy*vx)/d,y:(yy*hy-xy*vy)/d)
+            let v = CGPoint(x:(xx*vx-xy*hx)/d,y:(xx*vy-xy*hy)/d)
+            let det = h.x*v.y - h.y*v.x
+            guard abs(det) > 0.00003, abs(det) > 0.3*hypot(h.x,h.y)*hypot(v.x,v.y) else { continue }
+            let origin = WingEyes(mx/n-x*h.x-y*v.x,my/n-x*h.y-y*v.y,root.cx,root.cy,root.scale)
+            let fit = Self(center:origin,horizontal:CGPoint(x:v.y/det,y:-v.x/det),
+                           vertical:CGPoint(x:-h.y/det,y:h.x/det),useOpening:aperture)
+            let correct = ids.filter { fit.region(samples[$0]) == $0 }.count
+            if correct >= (omitted == -1 ? 7 : 8) { self = fit; return }
         }
-        let h = axis { $0 % 3 }, v = axis { $0 / 3 }
-        let det = h.x * v.y - h.y * v.x
-        guard abs(det) > 0.00003, abs(det) > 0.3 * hypot(h.x,h.y) * hypot(v.x,v.y) else { return nil }
-        horizontal = CGPoint(x: v.y / det, y: -v.x / det)
-        vertical = CGPoint(x: -h.y / det, y: h.x / det)
-        guard samples.indices.filter({ region(samples[$0]) == $0 }).count >= 7 else { return nil }
+        return nil
+    }
+    private init(center: WingEyes, horizontal: CGPoint, vertical: CGPoint, useOpening: Bool) {
+        self.useOpening = useOpening
+        self.center = center; self.horizontal = horizontal; self.vertical = vertical
     }
     public func region(_ sample: WingEyes) -> Int? {
         guard let point = position(sample),
@@ -49,9 +79,9 @@ public struct WingGaze {
     }
     /// Fractional tile coordinates. Centers run from zero to two.
     public func position(_ sample: WingEyes) -> CGPoint? {
-        guard sample.near(center) else { return nil }
+        guard sample.near(center), !useOpening || sample.opening > 0.08 else { return nil }
         func index(_ axis: CGPoint) -> Double? {
-            let value = axis.x * (sample.x - center.x) + axis.y * (sample.y - center.y)
+            let value = axis.x * (sample.x - center.x) + axis.y * ((useOpening ? sample.opening : sample.y) - center.y)
             guard abs(value) < 1.5 else { return nil }
             return value + 1
         }

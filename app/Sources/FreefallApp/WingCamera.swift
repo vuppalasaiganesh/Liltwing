@@ -37,14 +37,17 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let hands = VNDetectHumanHandPoseRequest()
         hands.maximumHandCount = 2
         let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: .up)
-        guard (try? handler.perform([face,hands])) != nil,
-              let faces = face.results, faces.count == 1, let f = faces.first,
-              f.confidence >= 0.75, f.boundingBox.width >= 0.12, let marks = f.landmarks,
-              let a = Self.eye(marks.leftEye, marks.leftPupil),
-              let b = Self.eye(marks.rightEye, marks.rightPupil)
-        else { result(nil,nil,[],nil,now); return }
-        let box = f.boundingBox
-        let eyes = WingEyes((a.x+b.x)/2, (a.y+b.y)/2, box.midX, box.midY, box.width)
+        guard (try? handler.perform([face,hands])) != nil else { result(nil,nil,[],nil,now); return }
+        // Losing a pupil should not hide hand feedback or disable a palm stop.
+        // Desktop selection still requires a fresh, stable gaze.
+        var eyes: WingEyes?
+        if let faces = face.results, faces.count == 1, let f = faces.first,
+           f.confidence >= 0.75, f.boundingBox.width >= 0.12, let marks = f.landmarks,
+           let a = Self.eye(marks.leftEye,marks.leftPupil),
+           let b = Self.eye(marks.rightEye,marks.rightPupil) {
+            let box = f.boundingBox
+            eyes = WingEyes((a.x+b.x)/2,(a.y+b.y)/2,box.midX,box.midY,box.width,opening:(a.opening+b.opening)/2)
+        }
         var ratio: Double?
         var extensions: [Double] = []
         if let observations = hands.results, observations.count == 1,
@@ -72,12 +75,12 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         result(eyes,ratio,extensions,nil,now)
     }
 
-    private static func eye(_ contour: VNFaceLandmarkRegion2D?, _ pupil: VNFaceLandmarkRegion2D?) -> CGPoint? {
+    private static func eye(_ contour: VNFaceLandmarkRegion2D?, _ pupil: VNFaceLandmarkRegion2D?) -> (x:Double,y:Double,opening:Double)? {
         guard let points = contour?.normalizedPoints, let p = pupil?.normalizedPoints.first,
               let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
               let minY = points.map(\.y).min(), let maxY = points.map(\.y).max(),
               maxX - minX > 0.05, maxY - minY > 0.08 * (maxX - minX),
               (minX...maxX).contains(p.x), (minY...maxY).contains(p.y) else { return nil }
-        return CGPoint(x: (p.x-minX)/(maxX-minX), y: (p.y-(minY+maxY)/2)/(maxX-minX))
+        return ((p.x-minX)/(maxX-minX), (p.y-(minY+maxY)/2)/(maxX-minX), (maxY-minY)/(maxX-minX))
     }
 }

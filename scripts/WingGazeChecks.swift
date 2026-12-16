@@ -15,6 +15,18 @@ import Foundation
         precondition(WingGaze(Array(repeating: points[0], count: 9)) == nil)
         precondition(WingGaze(Array(points.prefix(8))) == nil)
         precondition(WingEyes.median([points[0], points[4], points[8]])?.x == points[4].x)
+        for i in points.indices {
+            var noisy = points
+            noisy[i] = eye(3,3,0.7)
+            let recovered = WingGaze(noisy)!
+            precondition(points.indices.allSatisfy { recovered.region(points[$0]) == $0 })
+            noisy[(i+1)%9] = eye(2,2,0.8)
+            precondition(WingGaze(noisy) == nil)
+        }
+        let flat = points.map { WingEyes($0.x,0,0.5,0.5,0.3,opening:$0.y) }
+        let lidFit = WingGaze(flat)!
+        precondition(flat.indices.allSatisfy { lidFit.region(flat[$0]) == $0 })
+        precondition(lidFit.region(WingEyes(0.5,0,0.5,0.5,0.3)) == nil)
         var pinch = WingPinch()
         let sequence: [Double?] = [0,0,0,1,0,0,nil,0,0,0,1,0,0,0,0,0,0,1,0,0,0]
         precondition(sequence.indices.filter { pinch.update(sequence[$0]) } == [13,20])

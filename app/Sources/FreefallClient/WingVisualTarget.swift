@@ -1,6 +1,7 @@
 import AppKit
 import FreefallCore
 import ScreenCaptureKit
+import CoreText
 
 /// A visual candidate exists only inside one foreground window. ScreenCaptureKit
 /// excludes other apps and Liltwing's outline. The window stack is checked separately.
@@ -20,6 +21,21 @@ public struct WingVisualTarget {
     // on the main thread, even when the user looks away and cancels a scan.
     private actor Reader {
         static let shared = Reader()
+        private var prepared = false
+        func prepare() {
+            guard !prepared, let ctx = CGContext(data:nil,width:800,height:400,bitsPerComponent:8,
+                bytesPerRow:3200,space:CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.setFillColor(gray:1,alpha:1)
+            ctx.fill(CGRect(x:0,y:0,width:800,height:400))
+            ctx.textPosition = CGPoint(x:290,y:180)
+            let text = NSAttributedString(string:"Search",attributes:[.font:CTFontCreateWithName("Helvetica" as CFString,60,nil)])
+            CTLineDraw(CTLineCreateWithAttributedString(text),ctx)
+            guard let image = ctx.makeImage() else { return }
+            prepared = true
+            _ = WingVisual.detect(image,in:CGRect(x:0,y:0,width:400,height:200),gaze:CGPoint(x:200,y:100))
+        }
+
         func read(_ image: CGImage, crop: CGRect, gaze: CGPoint, search: Search?) -> WingVisual? {
             guard !Task.isCancelled else { return nil }
             if let search {
@@ -29,6 +45,10 @@ public struct WingVisualTarget {
             return WingVisual.detect(image,in:crop,gaze:gaze)
         }
     }
+
+    /// Start Vision on generated pixels while the user calibrates. No screen
+    /// access or clicks. Real observations still have their original deadlines.
+    public static func prepareOCR() async { await Reader.shared.prepare() }
 
     struct Surface: Equatable {
         let pid: pid_t

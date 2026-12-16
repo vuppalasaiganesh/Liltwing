@@ -6,12 +6,7 @@ import FreefallClient
 
 /// Main-thread, time-limited camera session. No transcript is sent to a planner.
 final class WingPointer {
-    private let mic = MicStreamer()
-    private var clips = LiltwingClips()
-    private var recognition: SFSpeechRecognitionTask?
-    private var recognizer: SFSpeechRecognizer?
-    private var utterance: UUID?
-    private var requestID: UUID?
+    private let mic = WingCommands()
     private var dwell = WingDwell()
     private var intent = WingIntent()
     private var pinch = WingPinch()
@@ -49,12 +44,10 @@ final class WingPointer {
         visualEnabled = visual
         pinchModel = model
         if voice {
-            guard let local = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-                  local.supportsOnDeviceRecognition, local.isAvailable else { throw CocoaError(.featureUnsupported) }
-            recognizer = local
-            mic.deviceID = device
-            mic.onChunk = { [weak self] data in DispatchQueue.main.async { self?.audio(data) } }
-            try mic.start()
+            try mic.start(device:device,ticket:{ [weak self] in
+                guard let self else { return nil }
+                return self.dwell.speechTicket(now:self.now)
+            },click:{ [weak self] in self?.select($0,via:.voice) },end:end)
         }
         for panel in [outline,bar] {
             panel.level = .floating
@@ -106,8 +99,7 @@ final class WingPointer {
         if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
         activation = nil
         watchdog?.invalidate(); watchdog = nil
-        mic.onChunk = nil; mic.stop()
-        requestID = nil; recognition?.cancel(); recognition = nil
+        mic.stop()
         outline.orderOut(nil); bar.orderOut(nil)
     }
     private func clear() {
@@ -247,12 +239,52 @@ final class WingPointer {
         clear()
         status.stringValue = pressed ? "Press requested • " + target.name : "Target changed • No retry"
     }
+}
+
+/// The trial and desktop paths must use the same local speech pipeline.
+final class WingCommands {
+    private let mic = MicStreamer()
+    private var clips = LiltwingClips()
+    private var recognition: SFSpeechRecognitionTask?
+    private var recognizer: SFSpeechRecognizer?
+    private var utterance: UUID?
+    private var requestID: UUID?
+    private var ticket: (() -> UUID?)?
+    private var click: ((UUID?) -> Void)?
+    private var end: (() -> Void)?
+    var running: Bool { mic.running }
+
+    func start(device: UInt32?, ticket: @escaping () -> UUID?, click: @escaping (UUID?) -> Void,
+               end: @escaping () -> Void) throws {
+        self.ticket = ticket
+        self.click = click
+        self.end = end
+        guard let local = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+              local.supportsOnDeviceRecognition, local.isAvailable else { throw CocoaError(.featureUnsupported) }
+        recognizer = local
+        mic.deviceID = device
+        mic.onChunk = { [weak self] data in DispatchQueue.main.async { self?.audio(data) } }
+        try mic.start()
+    }
+    func stop() {
+        mic.onChunk = nil
+        mic.stop()
+        recognizer = nil
+        requestID = nil
+        recognition?.cancel()
+        recognition = nil
+        clips = LiltwingClips()
+        utterance = nil
+        ticket = nil
+        click = nil
+        end = nil
+    }
 
     private func audio(_ data: Data) {
-        guard !stopped, requestID == nil, let recognizer else { return }
+        guard mic.running, requestID == nil, let recognizer else { return }
         let collecting = clips.collecting
         let pcm = clips.push(data)
-        if !collecting && clips.collecting { utterance = dwell.speechTicket(now: now) }
+        if !collecting && clips.collecting { utterance = ticket?() }
         guard let pcm, let buffer = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat,
                 frameCapacity: AVAudioFrameCount(pcm.count / 2)), let dst = buffer.int16ChannelData?[0] else { return }
         buffer.frameLength = buffer.frameCapacity
@@ -269,9 +301,9 @@ final class WingPointer {
                 guard let self, self.requestID == id else { return }
                 self.requestID = nil; self.recognition = nil
                 guard error == nil, let text = result?.bestTranscription.formattedString else { return }
-                if WingSelection.voice(text) { self.select(token, via: .voice) }
+                if WingSelection.voice(text) { self.click?(token) }
                 else if ["stop","stop tracking","go to sleep","liltwing stop"].contains(LiltwingTurns.words(text)) {
-                    self.end()
+                    self.end?()
                 }
             }
         }
