@@ -425,7 +425,7 @@ extension LiltwingVoice {
             }
             editor = field
         }
-        if draft.active && editor?.matches("") != true {
+        if draft.active && !draft.validateFocus(editor?.matches("") == true) {
             clearConversation()
             reply("The field changed. Draft discarded.")
             return

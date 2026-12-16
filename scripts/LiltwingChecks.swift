@@ -85,7 +85,7 @@ import Foundation
     func dictation() {
         var d = LiltwingDraft()
         _ = d.process("Start dictation", front: 1)
-        precondition(d.active)
+        precondition(d.active && d.validateFocus(true))
         precondition(d.process("Delete the old files.", front: 1) == .reply("Added."))
         _ = d.process("This part will be undone.", front: 1)
         _ = d.process("Scratch that.", front: 1)
@@ -108,6 +108,10 @@ import Foundation
             _ = context.route(question, pid: 1, now: 0)
             precondition(context.route("press it", pid: pid, now: time) == .clarify)
         }
+        _ = context.route("Where's the Send button?", pid: 1, now: 1)
+        precondition(context.route("Please click that", pid: 1, now: 2) == .clarify)
+        _ = context.route("Where is Search?", pid: 1, now: 1)
+        precondition(context.route("Please click that", pid: 1, now: 31) == .clarify)
         _ = context.route("Show me the delete button", pid: 1, now: 1)
         precondition(context.route("click it", pid: 1, now: 2) == .clarify)
         precondition(context.route("Remember that I like dark mode", pid: 1, now: 2) == .remember("Remember that I like dark mode"))
@@ -124,6 +128,7 @@ import Foundation
         precondition(!plan.ready(bundleID: safari, busy: true, now: 3))
         precondition(plan.ready(bundleID: safari, busy: false, now: 4))
         precondition(!plan.ready(bundleID: safari, busy: false, now: 16))
+        precondition(WingNavigation("Open Safari and create a new tab then pay", now: 0) == nil)
         precondition(WingNavigation("Open Safari then delete my tabs", now: 0) == nil)
     }
 

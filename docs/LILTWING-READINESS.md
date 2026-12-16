@@ -28,6 +28,28 @@ app/.build/wing-bench
 
 The optional command `PYTHONPATH=src .venv/bin/python scripts/liltwing-plan-check.py` uses the current Codex ChatGPT login and plan quota. It sends generated pixels to the provider. No Groq credential was available for a live transcription check.
 
+## Offline transcript replay
+
+Run `scripts/liltwing-replay.sh` from the repository root. This compiles only the two Swift core files and the replay driver. The full development check runs the same driver before building the app. Trial numbers follow the scorecard's ten scenarios in three passes. Each pass changes the wake phrase and timing, with selected command variations. These are deterministic regression checks. Repeated cases are correlated.
+
+| Trial IDs | Checked in Swift | Initial passes | After fixes |
+| --- | --- | --- | --- |
+| 1, 11, 21 | Wake and route Open Safari | 3 | 3 |
+| 2, 12, 22 | Wait for browser completion and foreground identity before a new tab | 2 | 3 |
+| 3, 13, 23 | Resolve Search and a click follow-up | 1 | 3 |
+| 4, 14, 24 | Ask for clarification after switching apps | 2 | 3 |
+| 5, 15, 25 | Request New Chat and blank focus from the planner | 2 | 3 |
+| 6, 16, 26 | Correct three chunks and produce insertion text | 3 | 3 |
+| 7, 17, 27 | Discard draft on simulated focus mismatch | 3 | 3 |
+| 8, 18, 28 | Cancel draft and reject send | 2 | 3 |
+| 9, 19, 29 | Recognize a stop phrase and ignore Jarvis | 2 | 3 |
+| 10, 20, 30 | Ignore a command after sleep | 3 | 3 |
+| **Total** | **Offline assertions** | **23** | **30** |
+
+The first run used the original command rules with the focus guard extracted for testing. Failed IDs were 3, 22, 23, 24, 25, 28 and 29. Changes cover short Search questions, polite click references, alternate tab and Codex wording, cancelling dictation and “Liltwing stop now”.
+
+No live paired trials were collected. Computer Use denied access to the host ChatGPT desktop app. Skydive availability on the test account remains unknown. The replay uses synthetic transcripts, simulated events and focus flags. It cannot measure audio recognition, latency, actual app actions or success relative to Skydive. Keep the paired CSV empty until observed trials are available.
+
 ## Proposed comparison on an isolated test Mac
 
 Use a disposable test account, dummy data and the same tasks for both assistants. Record hardware, OS, app versions, network conditions, trial counts and failures. Keep raw audio and screenshots out of Git. Run with the owner's consent before any deployment to their Mac.

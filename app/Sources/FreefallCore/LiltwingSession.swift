@@ -18,17 +18,22 @@ public struct WingContext {
         self = Self()
         if ["what can i say", "voice help"].contains(key) { return .showHelp }
         if ["open a new chat in codex", "start a new chat in codex", "new chat in codex",
-            "open a new chat in code x"].contains(key) {
+            "open a new chat in code x", "start a new codex chat", "open a new codex chat"].contains(key) {
             return .request("Open Codex, choose New Chat, then focus its empty composer. Stop before typing or sending.")
         }
         if key == "what are my preferences" { return .preferences }
         if key.hasPrefix("remember that ") { return .remember(input) }
-        if ["click it","click that","click that button","press it","please click it"].contains(key) {
+        if ["click it","click that","click that button","press it","please click it","please click that","please click that button","please press it"].contains(key) {
             guard let target else { return .clarify }
             return .request("Click the " + target + " button")
         }
-        for prefix in ["where is the ", "show me the ", "point to the "] where key.hasPrefix(prefix) && key.hasSuffix(" button") {
-            let name = String(key.dropFirst(prefix.count).dropLast(7))
+        // A bare Search reference is unambiguous enough to request a labelled
+        // button. Avoid treating arbitrary fragments as targets.
+        let labelQuery = ["where is search", "where s search", "show me search"].contains(key)
+            ? "where is the search button" : key
+        for prefix in ["where is the ", "where s the ", "show me the ", "point to the "]
+            where labelQuery.hasPrefix(prefix) && labelQuery.hasSuffix(" button") {
+            let name = String(labelQuery.dropFirst(prefix.count).dropLast(7))
             let forbidden = Set(["send","submit","pay","confirm","allow","delete","install","buy","and","then","or"])
             if !name.isEmpty, name.count < 45, forbidden.isDisjoint(with: name.split(separator: " ").map(String.init)) {
                 self.pid = pid
@@ -53,8 +58,11 @@ public struct WingNavigation {
     public init?(_ text: String, now: Double) {
         let key = LiltwingTurns.words(text)
         let browsers = ["safari":"com.apple.Safari", "google chrome":"com.google.Chrome", "chrome":"com.google.Chrome"]
-        guard let app = browsers.keys.first(where: { key == "open " + $0 + " and open a new tab" ||
-            key == "open " + $0 + " then open a new tab" || key == "open " + $0 + " and open a tab" }) else { return nil }
+        let endings = ["and open a new tab", "then open a new tab", "and open a tab",
+                       "and create a new tab", "then create a new tab"]
+        guard let app = browsers.keys.first(where: { name in
+            endings.contains { key == "open " + name + " " + $0 }
+        }) else { return nil }
         bundle = browsers[app]!
         first = app == "safari" ? "open Safari" : "open Google Chrome"
         next = "new tab"
@@ -103,8 +111,8 @@ public struct WingUsage {
 extension WingContext {
     public static func interrupt(_ text: String) -> Bool {
         let words = LiltwingTurns.words(text)
-        return !LiltwingTurns.addressedElsewhere(text) &&
-            (words == "liltwing stop" || words.hasSuffix(" liltwing stop") ||
-             words == "lilt wing stop" || words.hasSuffix(" lilt wing stop"))
+        guard !LiltwingTurns.addressedElsewhere(text) else { return false }
+        return ["liltwing stop", "lilt wing stop", "liltwing stop now", "lilt wing stop now"]
+            .contains { words == $0 || words.hasSuffix(" " + $0) }
     }
 }

@@ -142,6 +142,12 @@ public struct LiltwingDraft {
     public var active: Bool { app != nil }
     public mutating func reset() { self = Self() }
 
+    public mutating func validateFocus(_ matchesOriginal: Bool) -> Bool {
+        guard active && !matchesOriginal else { return true }
+        reset()
+        return false
+    }
+
     public mutating func process(_ text: String, front: Int32) -> Result {
         let key = LiltwingTurns.words(text)
         if !active {
@@ -149,7 +155,7 @@ public struct LiltwingDraft {
                 app = front
                 return .reply("Dictation on. Say type draft to place the text.")
             }
-            if ["type draft", "cancel draft", "read it back", "send it"].contains(key) {
+            if ["type draft", "cancel draft", "cancel dictation", "discard draft", "read it back", "send it"].contains(key) {
                 return .reply("No verified draft. Nothing sent.")
             }
             return .forward(text)
@@ -159,7 +165,7 @@ public struct LiltwingDraft {
             return .reply("The app changed. Draft discarded.")
         }
         switch key {
-        case "cancel draft", "discard draft":
+        case "cancel draft", "discard draft", "cancel dictation":
             reset()
             return .reply("Draft discarded.")
         case "scratch that", "undo last sentence":
