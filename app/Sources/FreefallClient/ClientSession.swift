@@ -446,6 +446,13 @@ public final class ClientSession {
     /// Set while an Insert waits for its `type` line (the brain refuses an
     /// Insert while anything else runs, so the next `type` is the Insert's).
     var insertPending = false
+    private var wingInsert: (WingEditor, String, Double)?
+    public func insertVoiceDraft(_ text: String, editor: WingEditor) -> Bool {
+        guard !insertPending, !stopped, !busy, !planning, config.mode == .background,
+              config.confirmations, AnswerText.forInsert(text) == text, editor.matches("") else { return false }
+        wingInsert = (editor, text, clock.now() + 12)
+        return insertAnswer(text)
+    }
 
     /// Tests replace this; the app asks macOS which app is frontmost.
     var targetFrontmostCheck: (() -> Bool)?
@@ -725,7 +732,7 @@ public final class ClientSession {
             if let c = try? env.payload(ClockReport.self) { events.clock(c) }
         case EventType.error:
             if let e = try? env.payload(ErrorEvent.self) {
-                if e.code == "insert" || e.code == "bad_event" { insertPending = false }  // that Insert will not come down
+                if e.code == "insert" || e.code == "bad_event" { insertPending = false; wingInsert = nil }  // that Insert will not come down
                 // A plain line that fits; the app puts the whole reason in the answer card.
                 overlay?.model.showError(CompanionNotice.error(code: e.code, message: e.message).short)
                 events.error(e)
@@ -789,7 +796,7 @@ public final class ClientSession {
     func say(_ text: String) {
         overlay?.model.say(text)
         if live == nil, !stopped {
-            let safe = LiltwingTurns.addressedElsewhere(text) ? "Please check my reply on screen." : text
+            let safe = (LiltwingTurns.addressedElsewhere(text) || WingContext.interrupt(text)) ? "Please check my reply on screen." : text
             speaker?.speak(safe)
         }
         events.say(text)
@@ -957,8 +964,10 @@ public final class ClientSession {
         let cmd = queue.removeFirst()
         inFlight = cmd
         busy = true
-        // An Insert's `type` line, checked before any backend is picked.
+        var checkedInsert: (WingEditor, String, Double)?
         if insertPending, case .type? = CommandParser.parse(cmd.line)?.command {
+            checkedInsert = wingInsert
+            wingInsert = nil
             insertPending = false
             let mode = cmd.mode.flatMap(InputMode.init(rawValue:)) ?? config.mode
             if let refusal = Self.insertRefusal(mode: mode, targetApp: config.targetApp, targetFrontmost: targetFrontmost()) {
@@ -1011,6 +1020,16 @@ public final class ClientSession {
             }
             if out.ok { show(command, mapping: mapping, outcome: out) }
             finish(cmd, out)
+            return
+        }
+        if let (editor, text, expires) = checkedInsert {
+            guard case .type(let actual) = command, actual == text, clock.now() < expires,
+                  backend === executor, config.mode == .background, config.confirmations else {
+                finish(cmd, ExecOutcome(ok: false, error: "stale_target", via: "none"))
+                return
+            }
+            let ok = editor.insert(text, backend: backend)
+            finish(cmd, ExecOutcome(ok: ok, error: ok ? nil : "stale_target", via: "ax-draft"))
             return
         }
         // The action runs now; the Drop flies to the target alongside it.
@@ -1108,6 +1127,7 @@ public final class ClientSession {
 
     /// Cancel pending work, release held input, tell the brain.
     func halt(nack scope: NackScope?) {
+        wingInsert = nil
         let interruptPlan = scope == .userInput && config.interruptsOnInput && planning && !takeoverPending
         planning = false
         overlay?.model.cancelPreview()  // nothing previewed runs after a stop

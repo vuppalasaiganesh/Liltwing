@@ -21,6 +21,22 @@ struct PopoverView: View {
             if let offer = state.modelOffer {
                 modelOffer(offer).padding(.horizontal, 14).padding(.bottom, 10)
             }
+            if state.wingActive || state.wingMessage != "Off" {
+                HStack(spacing: 10) {
+                    Image(systemName: state.wingActive ? "waveform.circle.fill" : "mic.slash")
+                        .font(.title2).foregroundStyle(state.wingActive ? P.landed : P.hold)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(state.wingMessage).font(T.callout).fixedSize(horizontal: false, vertical: true)
+                        Text(state.wingActive ? "Groq · ChatGPT   •   " + String(state.wingCount) + "/95 clips" : "Microphone off")
+                            .font(.caption).foregroundStyle(P.ink2)
+                    }
+                    Spacer()
+                    if state.wingActive {
+                        Button("Stop") { state.stop() }.keyboardShortcut(.cancelAction)
+                    } else { Button("Voice") { openSettings() } }
+                }.padding(10).background(P.hairline, in: RoundedRectangle(cornerRadius: 12))
+                 .padding(.horizontal, 14).padding(.bottom, 10)
+            }
             askField.padding(.horizontal, 14)
             talkHint.padding(.horizontal, 14).padding(.top, 6)
             if let note = state.talkMovedNote ?? state.shortcutNote {
@@ -112,7 +128,7 @@ struct PopoverView: View {
     var header: some View {
         HStack(spacing: 8) {
             DropMark(size: 16)
-            Text("Freefall").font(T.headline).foregroundStyle(P.ink)
+            Text("Liltwing").font(T.headline).foregroundStyle(P.ink)
             Spacer()
             HStack(spacing: 5) {
                 Circle().fill(statusText.1).frame(width: 6, height: 6)
@@ -141,7 +157,7 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
             .help("Talk: hold \(state.companion.talk.display)")
-            TextField("Ask Freefall to do something", text: $state.draft)
+            TextField("Ask Liltwing", text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(T.body)
                 .foregroundStyle(P.ink)

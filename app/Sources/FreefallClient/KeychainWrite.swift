@@ -10,7 +10,7 @@ public enum KeychainWrite {
 }
 
 /// API keys live in the login Keychain as generic passwords (service
-/// `ai.freefall.app`, account = the env var name). They are never read back
+/// `dev.liltwing.mac`, account = the env var name). They are never read back
 /// into the UI, only "Saved in Keychain", and never written to files.
 /// `FREEFALL_KEYCHAIN_SERVICE` points tests at a throwaway service.
 public enum KeychainStore {

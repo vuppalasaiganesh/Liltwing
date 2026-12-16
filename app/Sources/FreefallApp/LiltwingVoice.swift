@@ -12,14 +12,26 @@ private final class DirectOnly: NSObject, URLSessionTaskDelegate {
 }
 
 enum LiltwingGroq {
+    enum Failure: Error, Equatable { case quota, key, provider, empty }
     static let account = "LILTWING_GROQ_FREE"
     static func transcribe(_ pcm: Data, key: String) async throws -> String {
-        struct Response: Decodable { let text: String }
         let client = URLSession(configuration: .ephemeral, delegate: DirectOnly(), delegateQueue: nil)
         defer { client.invalidateAndCancel() }
         let (data, response) = try await client.data(for: LiltwingUpload.request(pcm, key: key))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return try JSONDecoder().decode(Response.self, from: data).text
+        return try decode(data, status: (response as? HTTPURLResponse)?.statusCode)
+    }
+
+    static func decode(_ data: Data, status: Int?) throws -> String {
+        struct Response: Decodable { let text: String }
+        switch status {
+        case 200: break
+        case 401, 403: throw Failure.key
+        case 429: throw Failure.quota
+        default: throw Failure.provider
+        }
+        let text = try JSONDecoder().decode(Response.self, from: data).text
+        guard !LiltwingTurns.words(text).isEmpty else { throw Failure.empty }
+        return text
     }
 }
 
@@ -33,6 +45,19 @@ final class LiltwingVoice {
     private var clips = LiltwingClips()
     private var turns = LiltwingTurns()
     private var draft = LiltwingDraft()
+    private var context = WingContext()
+    private var navigation: WingNavigation?
+    private var activated: pid_t?
+    private var navigationOrigin: pid_t?
+    private var editor: WingEditor?
+    private var inserted: String?
+    private var receipt = WingReceipt()
+    private var sendDeadline = 0.0
+    private var verification: UUID?
+    private var interruptRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var interruptTask: SFSpeechRecognitionTask?
+    private var interruptFrames = 0
+    private var sleepObserver: NSObjectProtocol?
     private var working: Bool {
         guard let s = state else { return true }
         return s.session?.busy != false || [.thinking, .working, .waiting, .paused].contains(s.label)
@@ -47,7 +72,16 @@ final class LiltwingVoice {
     private var wasBusy = false
     private var foreground: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
-    init(_ state: AppState) { self.state = state }
+    init(_ state: AppState) {
+        self.state = state
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.disable("Paused for sleep. Restart hands-free when ready.") }
+    }
+
+    deinit {
+        if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
+    }
 
     private func eligible(_ s: AppState) -> Bool {
         s.status == .connected && s.disclosureAccepted && s.confirmRisky && !s.live && !s.listening &&
@@ -70,6 +104,8 @@ final class LiltwingVoice {
         }
         recognizer = local
         key = secret
+        s.wingCount = (s.defaults.array(forKey: "liltwingGroqRequests") as? [Double] ?? [])
+            .filter { Date().timeIntervalSince1970 - $0 < 86400 }.count
         owner = ObjectIdentifier(client)
         mode = s.mode
         s.wingActive = true
@@ -92,6 +128,7 @@ final class LiltwingVoice {
 
     func disable(_ reason: String = "Off") {
         generation = UUID()
+        if verification != nil { state?.session?.userStop() }
         mic.onChunk = nil
         mic.stop()
         recognition?.cancel()
@@ -99,8 +136,8 @@ final class LiltwingVoice {
         upload?.cancel()
         upload = nil
         clips = LiltwingClips()
-        turns.reset()
-        draft.reset()
+        clearConversation()
+        endInterrupt()
         pending = false
         wasBusy = false
         key = ""
@@ -138,7 +175,19 @@ final class LiltwingVoice {
             if turns.awake(now) { turns.extend(now) }
             wasBusy = false
         }
+        if speaking || upload != nil {
+            clips = LiltwingClips()
+            listenForStop(data)
+            return
+        }
+        endInterrupt()
         guard !pending, now >= blockedUntil else { clips = LiltwingClips(); return }
+        if !turns.awake(now) && (editor != nil || navigation != nil) { clearConversation() }
+        if sendDeadline > 0 && now >= sendDeadline {
+            clearConversation()
+            s.wingMessage = "Send confirmation expired. Nothing sent."
+        }
+        advanceNavigation()
         if !turns.awake(now) && !pending { draft.reset() }
         if !turns.awake(now) && s.wingMessage == "Listening for a follow-up" { s.wingMessage = "Say “Hey Liltwing”" }
         guard let pcm = clips.push(data), let recognizer,
@@ -185,7 +234,7 @@ final class LiltwingVoice {
         switch turns.evaluate(local, now: now) {
         case .stop: state?.stop(); return
         case .sleep, .ignore:
-            if !turns.awake(now) { draft.reset(); state?.wingMessage = "Say “Hey Liltwing”" }
+            if !turns.awake(now) { clearConversation(); state?.wingMessage = "Say “Hey Liltwing”" }
             return
         case .wake:
             guard !working else { return }
@@ -195,7 +244,19 @@ final class LiltwingVoice {
         case .transcribe: break
         case .command: return
         }
-        guard !busy, !working, front != nil, front == foreground else { return }
+        guard !busy, !working, front != nil, front == foreground else {
+            if front != foreground { clearConversation() }
+            return
+        }
+        guard let s = state else { return }
+        let storage = "liltwingGroqRequests"
+        var usage = WingUsage(s.defaults.array(forKey: storage) as? [Double] ?? [])
+        guard usage.reserve(at: Date().timeIntervalSince1970) else {
+            disable("Local Groq limit reached. Wait before restarting.")
+            return
+        }
+        s.defaults.set(usage.timestamps, forKey: storage)
+        s.wingCount = usage.timestamps.count
         pending = true
         state?.wingMessage = "Transcribing with Groq…"
         upload = Task { @MainActor [weak self] in
@@ -205,26 +266,216 @@ final class LiltwingVoice {
                 let text = try await LiltwingGroq.transcribe(pcm, key: self.key)
                 guard token == self.generation, self.valid(), let s = self.state else { return }
                 guard let front, front == self.foreground, !self.working else {
-                    self.turns.reset()
+                    self.clearConversation()
                     s.wingMessage = "Focus changed. Request dropped."
                     return
                 }
                 switch self.turns.evaluate(text, now: self.now, cloud: true) {
                 case .command(let command):
                     s.wingMessage = "Listening for a follow-up"
-                    switch self.draft.process(command, front: front) {
-                    case .forward(let request):
-                        s.session?.sendText(request)
-                    case .reply(let reply):
-                        s.wingMessage = reply
-                        s.showAnswer(reply)
-                        s.session?.speaker?.speak(reply)
-                    }
+                    self.dispatch(command, local: local, front: front, state: s)
                 case .stop: s.stop()
-                default: self.turns.reset(); s.wingMessage = "Say “Hey Liltwing”"
+                default: self.clearConversation(); s.wingMessage = "Say “Hey Liltwing”"
                 }
             } catch {
-                if token == self.generation { self.disable("Groq unavailable or quota reached. No action taken.") }
+                guard token == self.generation else { return }
+                switch error {
+                case LiltwingGroq.Failure.empty:
+                    self.clearConversation()
+                    self.state?.wingMessage = "No speech detected. Say the wake phrase again."
+                case LiltwingGroq.Failure.key: self.disable("Groq rejected the key. Check Voice settings.")
+                case LiltwingGroq.Failure.quota: self.disable("Groq quota reached. Wait before restarting.")
+                default: self.disable("Transcription unavailable. Request discarded.")
+                }
+            }
+        }
+    }
+}
+
+extension LiltwingVoice {
+    private func clearConversation() {
+        turns.reset()
+        draft.reset()
+        context = WingContext()
+        navigation = nil
+        activated = nil
+        editor = nil
+        inserted = nil
+        receipt = WingReceipt()
+        sendDeadline = 0
+        verification = nil
+    }
+
+    private func reply(_ text: String) {
+        state?.wingMessage = String(text.prefix(110))
+        state?.showAnswer(text)
+        if !LiltwingTurns.addressedElsewhere(text) && !WingContext.interrupt(text) { state?.session?.speaker?.speak(text) }
+    }
+
+    private func endInterrupt() {
+        guard interruptRequest != nil else { return }
+        interruptRequest = nil
+        interruptTask?.cancel()
+        interruptTask = nil
+        interruptFrames = 0
+    }
+
+    /// During output or upload, only an explicit local interrupt is recognized.
+    private func listenForStop(_ data: Data) {
+        guard let recognizer else { return }
+        if interruptFrames >= 600 { endInterrupt() }
+        if interruptRequest == nil {
+            let req = SFSpeechAudioBufferRecognitionRequest()
+            req.requiresOnDeviceRecognition = true
+            req.shouldReportPartialResults = true
+            req.contextualStrings = ["Liltwing stop"]
+            interruptRequest = req
+            interruptTask = recognizer.recognitionTask(with: req) { [weak self, weak req] result, error in
+                DispatchQueue.main.async {
+                    guard let self, let req, self.interruptRequest === req else { return }
+                    if let text = result?.bestTranscription.formattedString,
+                       WingContext.interrupt(text) { self.state?.stop() }
+                    if error != nil || result?.isFinal == true { self.endInterrupt() }
+                }
+            }
+        }
+        guard let b = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat, frameCapacity: AVAudioFrameCount(data.count / 2)),
+              let dst = b.int16ChannelData?[0] else { return }
+        b.frameLength = b.frameCapacity
+        data.copyBytes(to: UnsafeMutableRawBufferPointer(start: dst, count: data.count))
+        interruptRequest?.append(b)
+        interruptFrames += 1
+    }
+
+    func taskUpdated(_ t: TaskUpdated) {
+        guard t.origin == "user" else { return }
+        navigation?.event(id: t.task_id, title: t.title, status: t.state)
+        if t.state == "stopped" {
+            clearConversation()
+            state?.wingMessage = "Task stopped. Say the wake phrase to try again."
+        }
+    }
+
+    private func advanceNavigation() {
+        guard let plan = navigation else { return }
+        if now >= plan.deadline {
+            navigation = nil
+            reply("I couldn't verify the browser. No shortcut sent.")
+            return
+        }
+        guard plan.completed, !working else { return }
+        if foreground != navigationOrigin && NSWorkspace.shared.frontmostApplication?.bundleIdentifier != plan.bundle {
+            navigation = nil
+            reply("The active app changed. Navigation stopped.")
+            return
+        }
+        if plan.ready(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, busy: working, now: now) {
+            navigation = nil
+            state?.session?.sendText(plan.next)
+        } else if activated == nil, let app = NSRunningApplication.runningApplications(withBundleIdentifier: plan.bundle).first {
+            activated = app.processIdentifier
+            app.activate(options: [])
+        }
+    }
+
+    private func dispatch(_ command: String, local: String, front: pid_t, state s: AppState) {
+        let key = LiltwingTurns.words(command)
+        let heard = LiltwingTurns.words(local)
+        navigation = nil
+        activated = nil
+        if verification != nil { reply("Wait for the field check."); return }
+        if sendDeadline > 0 {
+            defer { sendDeadline = 0; receipt = WingReceipt(); editor = nil; inserted = nil }
+            guard now < sendDeadline, key == "confirm send", heard == key, let field = editor,
+                  let text = inserted, field.isCodex, s.mode == .background, s.confirmRisky,
+                  let button = field.sendButton(), field.matches(text), button.perform("AXPress") else {
+                reply("Submission cancelled. Check the draft.")
+                return
+            }
+            let token = generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, token == self.generation else { return }
+                self.reply(field.matches("") ? "The composer cleared." : "Check Codex. Submission is unverified.")
+            }
+            return
+        }
+        if key == "send it" || key == "confirm send" || heard == "send it" || heard == "confirm send" {
+            guard let field = editor, let text = inserted, field.isCodex, s.mode == .background,
+                  receipt.consume(local: local, remote: command, current: text,
+                                  sameEditor: field.matches(text), buttons: field.sendButton() == nil ? 0 : 1, now: now)
+            else { reply("No verified Codex draft. Nothing sent."); return }
+            sendDeadline = now + 15
+            reply("Review the Codex draft. Say confirm send within fifteen seconds or cancel.")
+            return
+        }
+        if !draft.active {
+            editor = nil
+            inserted = nil
+            receipt = WingReceipt()
+        }
+        if !draft.active && ["start dictation", "take dictation"].contains(key) {
+            guard s.mode == .background, let field = WingEditor() else {
+                reply("Focus an empty editable field in Background mode first.")
+                return
+            }
+            editor = field
+        }
+        let dictating = draft.active
+        switch draft.process(command, front: front) {
+        case .reply(let message):
+            if !draft.active { editor = nil }
+            reply(message)
+        case .forward(let request):
+            if dictating {
+                let body = String(request.dropFirst(6).dropLast())
+                guard let field = editor, field.matches(""), s.session?.insertVoiceDraft(body, editor: field) == true else {
+                    clearConversation()
+                    reply("The editor changed or is unavailable. Nothing inserted.")
+                    return
+                }
+                let ticket = UUID()
+                verification = ticket
+                checkInsertion(field, body, ticket, remaining: 48)
+                return
+            }
+            if s.mode == .background, s.captureMode != .app, let plan = WingNavigation(command, now: now) {
+                navigationOrigin = front
+                navigation = plan
+                s.session?.sendText(plan.first)
+                return
+            }
+            switch context.route(request, pid: front, now: now) {
+            case .request(let text): s.session?.sendText(text)
+            case .clarify: reply("Which button? Please say its name.")
+            case .showHelp: reply("Ask where a button is, open Safari, start dictation, or say go to sleep.")
+            case .preferences:
+                guard s.companion.memoryEnabled else { reply("Memory is off."); return }
+                let saved = s.memory.contents.preferences.map(\.text)
+                reply(saved.isEmpty ? "No saved preferences." : saved.joined(separator: ". "))
+            case .remember(let text):
+                guard s.companion.memoryEnabled else { reply("Memory is off."); return }
+                let before = s.memory.contents
+                s.remember(task: text)
+                reply(s.memory.contents != before && s.memory.load() == s.memory.contents ?
+                      "Preference saved." : "I couldn't save that preference.")
+            }
+        }
+    }
+
+    private func checkInsertion(_ field: WingEditor, _ text: String, _ ticket: UUID, remaining: Int) {
+        guard verification == ticket, valid() else { return }
+        if field.matches(text) {
+            verification = nil
+            inserted = text
+            receipt.issue(text, now: now)
+            reply("Text verified in the field.")
+        } else if remaining == 0 {
+            clearConversation()
+            state?.stop()
+            reply("Insertion unverified. Check the field before trying again.")
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.checkInsertion(field, text, ticket, remaining: remaining - 1)
             }
         }
     }

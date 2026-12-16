@@ -7,7 +7,7 @@ import FreefallCore
 /// only (never arguments, files, logs or the WebSocket), and are read from the
 /// Keychain only when this class starts or checks its own brain: a brain
 /// someone else runs never gets them. Output goes to
-/// ~/Library/Logs/Freefall/brain.log. The child exits when the app goes away
+/// ~/Library/Logs/Liltwing/brain.log. The child exits when the app goes away
 /// (its stdin closes), so a crash never leaves a brain with stale keys behind.
 public final class BrainProcess {
     public enum Outcome: Equatable {
@@ -33,15 +33,15 @@ public final class BrainProcess {
 
     public static var defaultLogURL: URL {
         let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/Freefall")
+            .appendingPathComponent("Logs/Liltwing")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("brain.log")
     }
 
-    /// ~/Library/Application Support/Freefall/brain.json, written by `make app`.
+    /// ~/Library/Application Support/Liltwing/brain.json, written by `make app`.
     public static var installURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall/brain.json")
+            .appendingPathComponent("Liltwing/brain.json")
     }
 
     public static func readInstall() -> BrainLaunch.Install? {
@@ -123,7 +123,14 @@ public final class BrainProcess {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: cmd.executable)
         p.arguments = cmd.arguments
-        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys)
+        var environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys)
+        if Bundle.main.bundleIdentifier == "dev.liltwing.mac" {
+            environment["FREEFALL_DATA_DIR"] = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".liltwing").path
+            environment["FREEFALL_RING_SIZE"] = "4"
+            environment["FREEFALL_FRAMES_PER_TURN"] = "1"
+        }
+        p.environment = environment
         let log = logURL
         // Owner-only log (0600): it never holds keys, but it holds what the brain said.
         FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])

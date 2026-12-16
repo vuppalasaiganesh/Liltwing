@@ -92,7 +92,9 @@ def test_binary_mode_lines_are_read(tmp_path):
 
 
 def test_release_yml_releases_dist_only_after_the_check():
-    job = (ROOT / ".github" / "workflows" / "release.yml").read_text().split("\n  release:\n", 1)[1]
+    # The fork archives upstream publishing. Keep checking the original release policy.
+    assert not (ROOT / ".github" / "workflows" / "release.yml").exists()
+    job = (ROOT / "docs" / "upstream" / "workflows" / "release.yml").read_text().split("\n  release:\n", 1)[1]
     assert not re.search(r"(?<![\w/.-])assets/", job.replace("assets/ folder", "")), (
         "the release job must not use assets/"
     )

@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Liltwing</string>
 	<key>CFBundleExecutable</key>
-	<string>Freefall</string>
+	<string>Liltwing</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Freefall</string>
+	<string>Liltwing</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -33,15 +33,15 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Freefall looks at your screen so it can see what you ask about and check its own work.</string>
+	<string>Liltwing looks at your screen so it can see what you ask about and check its own work.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Liltwing checks wake words and stop commands with on-device speech recognition.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Liltwing listens for voice requests while hands-free, Live or push-to-talk is active.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Freefall uses Apple Events to control apps on your Mac when you ask it to.</string>
+	<string>Liltwing uses Apple Events to control apps on your Mac when you ask it to.</string>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>Freefall uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
+	<string>Liltwing uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 </dict>

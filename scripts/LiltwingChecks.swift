@@ -63,15 +63,15 @@ import Foundation
         for _ in 0..<500 { precondition(c.push(voice) == nil) }
         for _ in 0..<25 { precondition(c.push(silence) == nil) }
     }
-func LiltwingGroqUsesFixedHostAndNoKeyInBody() {
-    let r = LiltwingUpload.request(Data([0,0]), key: "synthetic-only")
-    precondition(r.url?.absoluteString == "https://api.groq.com/openai/v1/audio/transcriptions")
-    precondition(r.httpMethod == "POST")
-    precondition(r.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-only")
-    let body = String(decoding: r.httpBody ?? Data(), as: UTF8.self)
-    precondition(body.contains("whisper-large-v3"))
-    precondition(!body.contains("synthetic-only"))
-}
+    func LiltwingGroqUsesFixedHostAndNoKeyInBody() {
+        let r = LiltwingUpload.request(Data([0,0]), key: "synthetic-only")
+        precondition(r.url?.absoluteString == "https://api.groq.com/openai/v1/audio/transcriptions")
+        precondition(r.httpMethod == "POST")
+        precondition(r.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-only")
+        let body = String(decoding: r.httpBody ?? Data(), as: UTF8.self)
+        precondition(body.contains("whisper-large-v3"))
+        precondition(!body.contains("synthetic-only"))
+    }
 
     func noiseRecovery() {
         var c = LiltwingClips()
@@ -98,6 +98,68 @@ func LiltwingGroqUsesFixedHostAndNoKeyInBody() {
         precondition(!d.active)
     }
 
+    func references() {
+        var context = WingContext()
+        let question = "Where is the Settings button?"
+        _ = context.route(question, pid: 1, now: 0)
+        precondition(context.route("Click it.", pid: 1, now: 2) == .request("Click the settings button"))
+        precondition(context.route("Click it", pid: 1, now: 3) == .clarify)
+        for (pid, time) in [(Int32(2), 1.0), (1, 30)] {
+            _ = context.route(question, pid: 1, now: 0)
+            precondition(context.route("press it", pid: pid, now: time) == .clarify)
+        }
+        _ = context.route("Show me the delete button", pid: 1, now: 1)
+        precondition(context.route("click it", pid: 1, now: 2) == .clarify)
+        precondition(context.route("Remember that I like dark mode", pid: 1, now: 2) == .remember("Remember that I like dark mode"))
+    }
+
+    func navigation() {
+        var plan = WingNavigation("Open Safari, then open a new tab.", now: 0)!
+        let safari = "com.apple.Safari"
+        plan.event(id: "1", title: plan.first, status: "active")
+        plan.event(id: "2", title: plan.first, status: "done")
+        precondition(!plan.ready(bundleID: safari, busy: false, now: 1))
+        plan.event(id: "1", title: plan.first, status: "done")
+        precondition(!plan.ready(bundleID: "other", busy: false, now: 2))
+        precondition(!plan.ready(bundleID: safari, busy: true, now: 3))
+        precondition(plan.ready(bundleID: safari, busy: false, now: 4))
+        precondition(!plan.ready(bundleID: safari, busy: false, now: 16))
+        precondition(WingNavigation("Open Safari then delete my tabs", now: 0) == nil)
+    }
+
+    func receipt() {
+        var proof = WingReceipt()
+        for variant in 0...6 {
+            proof.issue("hello", now: 0)
+            let ok = proof.consume(local: variant == 1 ? "don't send it" : "Send it.",
+                                   remote: variant == 2 ? "send something" : "Send it",
+                                   current: variant == 3 ? "edit" : "hello", sameEditor: variant != 4,
+                                   buttons: variant == 5 ? 2 : 1, now: variant == 6 ? 31 : 2)
+            precondition(ok == (variant == 0))
+            precondition(!proof.consume(local: "send it", remote: "send it", current: "hello",
+                                        sameEditor: true, buttons: 1, now: 3))
+        }
+    }
+
+    func quotaAndInterrupt() {
+        var usage = WingUsage()
+        for _ in 0..<9 { precondition(usage.reserve(at: 0)) }
+        precondition(!usage.reserve(at: 59))
+        precondition(usage.reserve(at: 61))
+        usage = WingUsage(Array(repeating: 1, count: 95))
+        precondition(!usage.reserve(at: 4000))
+        precondition(usage.reserve(at: 86401))
+        precondition(WingContext.interrupt("Hey Lilt Wing, stop."))
+        precondition(!WingContext.interrupt("Jarvis, Liltwing stop"))
+        precondition(!WingContext.interrupt("Liltwing stop the music"))
+        for n in 0..<100 {
+            var turns = LiltwingTurns()
+            turns.extend(1)
+            precondition(turns.evaluate("Hey Jarvis, note number " + String(n), now: 3) == .ignore)
+            precondition(!turns.awake(4))
+        }
+    }
+
     static func main() {
         let suite = Self()
         suite.noWakeNoCloud()
@@ -110,6 +172,10 @@ func LiltwingGroqUsesFixedHostAndNoKeyInBody() {
         suite.LiltwingGroqUsesFixedHostAndNoKeyInBody()
         suite.noiseRecovery()
         suite.dictation()
-        print("Passed 10 offline Liltwing checks")
+        suite.references()
+        suite.navigation()
+        suite.receipt()
+        suite.quotaAndInterrupt()
+        print("Passed 14 offline Liltwing checks")
     }
 }

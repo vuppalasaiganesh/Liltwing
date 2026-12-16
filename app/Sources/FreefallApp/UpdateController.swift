@@ -36,7 +36,7 @@ final class UpdateController: NSObject {
             return URL(fileURLWithPath: p)
         }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall")
+            .appendingPathComponent("Liltwing")
     }
 
     init(state: AppState, appURL: URL = Bundle.main.bundleURL,
@@ -51,6 +51,7 @@ final class UpdateController: NSObject {
     /// On launch: count the launch of a just-installed build, watch its brain,
     /// and start the daily timer (which does nothing while the setting is off).
     func start() {
+        guard Bundle.main.bundleIdentifier == "ai.freefall.app" else { return }
         installer.recordLaunch(version: current)
         state.brainHealth = { [weak self] ok in self?.brainResult(ok: ok) }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.dailyTick() }
@@ -70,6 +71,7 @@ final class UpdateController: NSObject {
     }
 
     func runner() -> UpdateCheck.Runner? {
+        guard Bundle.main.bundleIdentifier == "ai.freefall.app" else { return nil }
         guard let cmd = try? BrainLaunch.pythonCommand(
             UpdateCheck.module, install: BrainProcess.readInstall(), bundlePath: appURL.path,
             uvCandidates: BrainProcess.uvCandidates, exists: { FileManager.default.fileExists(atPath: $0) })
@@ -91,6 +93,7 @@ final class UpdateController: NSObject {
     }
 
     var menuEnabled: Bool {
+        guard Bundle.main.bundleIdentifier == "ai.freefall.app" else { return false }
         switch phase {
         case .checking, .downloading, .installing: return false
         default: return true
