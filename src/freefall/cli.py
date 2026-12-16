@@ -1528,11 +1528,12 @@ def exit_with_app(stdin=None) -> None:
     import signal
     import threading
 
+    # Avoid holding the buffered stdin lock during interpreter shutdown.
     stream = stdin or sys.stdin.buffer
 
     def watch():
         try:
-            while stream.read(4096):
+            while os.read(stream.fileno(), 4096):
                 pass
         except (OSError, ValueError):
             pass
@@ -1578,7 +1579,7 @@ def cmd_serve(args):
         asyncio.run(serve(args.host, args.port, cfg))
     except OSError as exc:
         # 48 on macOS, 98 on Linux; Windows sockets report WSAEADDRINUSE (10048).
-        if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None)):
+        if exc.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", 10048)):
             check = f"netstat -ano | findstr :{args.port}" if sys.platform == "win32" else f"lsof -i :{args.port}"
             print(
                 f"error: port {args.port} is already in use. Another brain may be running "

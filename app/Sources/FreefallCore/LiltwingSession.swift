@@ -17,6 +17,10 @@ public struct WingContext {
         let target = self.pid == pid && now < expires ? label : nil
         self = Self()
         if ["what can i say", "voice help"].contains(key) { return .showHelp }
+        if ["open a new chat in codex", "start a new chat in codex", "new chat in codex",
+            "open a new chat in code x"].contains(key) {
+            return .request("Open Codex, choose New Chat, then focus its empty composer. Stop before typing or sending.")
+        }
         if key == "what are my preferences" { return .preferences }
         if key.hasPrefix("remember that ") { return .remember(input) }
         if ["click it","click that","click that button","press it","please click it"].contains(key) {

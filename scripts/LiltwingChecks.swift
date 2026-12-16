@@ -90,7 +90,7 @@ import Foundation
         _ = d.process("This part will be undone.", front: 1)
         _ = d.process("Scratch that.", front: 1)
         _ = d.process("Send it", front: 1)
-        precondition(d.process("Type draft", front: 1) == .forward("type \"Delete the old files.\""))
+        precondition(d.process("Type draft", front: 1) == .insert("Delete the old files."))
         precondition(!d.active)
         _ = d.process("Start dictation", front: 1)
         _ = d.process("Private text", front: 1)
@@ -160,6 +160,16 @@ import Foundation
         }
     }
 
+    func codexChat() {
+        var context = WingContext()
+        for phrase in ["Open a new chat in Codex.", "new chat in codex", "Open a new chat in Code X"] {
+            precondition(context.route(phrase, pid: 1, now: 2) ==
+                .request("Open Codex, choose New Chat, then focus its empty composer. Stop before typing or sending."))
+        }
+        let negative = "Don't open a new chat in Codex."
+        precondition(context.route(negative, pid: 1, now: 3) == .request(negative))
+    }
+
     static func main() {
         let suite = Self()
         suite.noWakeNoCloud()
@@ -176,6 +186,7 @@ import Foundation
         suite.navigation()
         suite.receipt()
         suite.quotaAndInterrupt()
-        print("Passed 14 offline Liltwing checks")
+        suite.codexChat()
+        print("Passed 15 offline Liltwing checks")
     }
 }

@@ -13,21 +13,26 @@ Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freef
 | “Hey Liltwing, open Safari.” | Request an app launch through the existing mode and safety checks. |
 | “New tab.” | Use the browser shortcut when Freefall recognizes the active browser. |
 | “Where is the Search button?” | Ask the planner to interpret screen context. Use Guide mode for explanation only. |
-| “Start dictation.” | Stage subsequent spoken chunks in memory. |
+| “Click it.” | Reuse the last named button in the same foreground app for up to 30 seconds, or ask for its name. |
+| “Open Safari and open a new tab.” | Wait for the launch task and foreground browser before requesting the tab. |
+| “Remember that I prefer short answers.” | Save an explicit preference when memory is enabled. |
+| “Open a new chat in Codex.” | Ask the planner to open a new conversation and focus the blank composer. Check the result before dictating. |
+| “Start dictation.” | Stage spoken chunks for a focused, empty, editable field in Background mode. |
 | “Scratch that.” / “Read it back.” | Remove the latest chunk or review the draft. |
-| “Type draft.” | Request single-line insertion through Freefall's quoted type command. This does not submit. |
+| “Type draft.” | Insert through the normal action gate and check the field contents. |
+| “Send it.” → “Confirm send.” | Only for a verified Codex draft. Confirm within 15 seconds. |
 | “Cancel draft.” | Discard the staged text. |
 | “Go to sleep.” | End follow-ups and return to local wake detection. |
-| “Stop.” | While awake, stop the task and disable hands-free. Use the existing emergency stop during speech or uploads. |
+| “Stop.” | While awake, stop the task and disable hands-free. Say “Liltwing stop” during spoken replies or uploads. |
 
-Drafts are capped at 1,800 UTF-8 bytes. The front app is checked, but a different window or field in the same app can still receive text. Do not use real private data in preview testing. Voice recognition is not speaker authentication. “Send it” is intentionally blocked in this preview. Other requests still use Freefall's normal action and confirmation rules.
+Drafts are capped at 1,800 UTF-8 bytes. The client checks the app, window, field and text. To request submission, say “send it” within 30 seconds of verified insertion. Both recognizers must agree on each confirmation phrase. A changed Send button cancels submission. Clearing the composer cannot prove delivery. Voice recognition cannot authenticate the speaker. Use only disposable data during testing. Other requests use Freefall's usual action and confirmation rules.
 
 ## Data and cost
 
 - The native Mac client buffers mono 24 kHz audio in memory. Short segments go to Apple's on-device English speech recognizer. If on-device recognition is unavailable, hands-free stays off.
 - While asleep, a locally recognized wake phrase is required. Commands and follow-ups can send the full clip, including brief pre-roll, to Groq Whisper Large V3. Misrecognition can cause unintended sharing. Local stop and other-assistant checks run before upload. An utterance longer than the clip limit is dropped.
 - The planner uses the existing ChatGPT sign-in through Freefall's restricted Codex CLI adapter. Commands and selected screen context may be sent to OpenAI. Local shortcuts can skip planning. Normal Freefall history and memory settings still apply. Review them before live use.
-- Use only a Groq **Free** organization. The app requires acknowledgement and stores a key in login Keychain. It cannot verify billing status. [Groq quotas](https://console.groq.com/docs/rate-limits) and ChatGPT plan limits apply. No automatic paid fallback. Stop at quota or authentication errors. No credentials belong in Git.
+- Use only a Groq **Free** organization. The app requires acknowledgement and stores a key in login Keychain. It cannot verify billing status. [Groq quotas](https://console.groq.com/docs/rate-limits) and ChatGPT plan limits apply. A local guard allows up to nine attempts per rolling minute and 95 per rolling day. Provider quotas can be lower. No automatic paid fallback. Stop at quota or authentication errors. No credentials belong in Git.
 - The native app defaults to loopback port 18765. No Jarvis service, keybinding, files or settings are needed. The inherited standalone CLI has separate defaults. Avoid running it on Jarvis's port.
 - No local LLM or Whisper model download is needed for this path. Existing Freefall options are still present. The custom hands-free path is separate from Live and push-to-talk. Enable system spoken replies for audio feedback.
 
@@ -40,6 +45,8 @@ The hands-free UI lives in Settings → Voice. It defaults to off on every launc
 | Code | Purpose |
 | --- | --- |
 | [Core](app/Sources/FreefallCore/Liltwing.swift) | Turn state, audio segmentation, request formatting and draft handling |
+| [Conversation](app/Sources/FreefallCore/LiltwingSession.swift) | Context, browser workflow, submission checks and request limits |
+| [Editor](app/Sources/FreefallClient/WingEditor.swift) | Accessibility focus, text verification and Codex button matching |
 | [Mac integration](app/Sources/FreefallApp/LiltwingVoice.swift) | Permissions, recognition, playback suppression, Groq transport, dispatch |
 | [ChatGPT adapter](src/freefall/providers/chatgpt.py) | Restricted Codex CLI planning and ChatGPT account check |
 | [Checks](scripts/LiltwingChecks.swift) | Offline regression cases using synthetic data |

@@ -134,7 +134,7 @@ public enum LiltwingUpload {
 /// Stages single-line dictation locally. Final placement uses Freefall's quoted instant type command.
 public struct LiltwingDraft {
     public enum Result: Equatable {
-        case reply(String), forward(String)
+        case reply(String), forward(String), insert(String)
     }
     private var parts: [String] = []
     private var app: Int32?
@@ -173,7 +173,7 @@ public struct LiltwingDraft {
             guard !parts.isEmpty else { return .reply("Empty draft.") }
             let body = parts.joined(separator: " ")
             reset()
-            return .forward("type \"" + body + "\"")
+            return .insert(body)
         default:
             let clean = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
             guard !clean.isEmpty, !clean.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),

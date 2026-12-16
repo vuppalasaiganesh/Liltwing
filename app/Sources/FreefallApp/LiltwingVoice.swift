@@ -52,6 +52,7 @@ final class LiltwingVoice {
     private var editor: WingEditor?
     private var inserted: String?
     private var receipt = WingReceipt()
+    private var pendingButton: AXNode?
     private var sendDeadline = 0.0
     private var verification: UUID?
     private var interruptRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -302,6 +303,7 @@ extension LiltwingVoice {
         editor = nil
         inserted = nil
         receipt = WingReceipt()
+        pendingButton = nil
         sendDeadline = 0
         verification = nil
     }
@@ -385,10 +387,11 @@ extension LiltwingVoice {
         activated = nil
         if verification != nil { reply("Wait for the field check."); return }
         if sendDeadline > 0 {
-            defer { sendDeadline = 0; receipt = WingReceipt(); editor = nil; inserted = nil }
+            defer { pendingButton = nil; sendDeadline = 0; receipt = WingReceipt(); editor = nil; inserted = nil }
             guard now < sendDeadline, key == "confirm send", heard == key, let field = editor,
                   let text = inserted, field.isCodex, s.mode == .background, s.confirmRisky,
-                  let button = field.sendButton(), field.matches(text), button.perform("AXPress") else {
+                  let prior = pendingButton, let button = field.sendButton(),
+                  CFEqual(prior.element, button.element), field.matches(text), button.perform("AXPress") else {
                 reply("Submission cancelled. Check the draft.")
                 return
             }
@@ -400,10 +403,12 @@ extension LiltwingVoice {
             return
         }
         if key == "send it" || key == "confirm send" || heard == "send it" || heard == "confirm send" {
+            let button = editor?.sendButton()
             guard let field = editor, let text = inserted, field.isCodex, s.mode == .background,
                   receipt.consume(local: local, remote: command, current: text,
-                                  sameEditor: field.matches(text), buttons: field.sendButton() == nil ? 0 : 1, now: now)
+                                  sameEditor: field.matches(text), buttons: button == nil ? 0 : 1, now: now)
             else { reply("No verified Codex draft. Nothing sent."); return }
+            pendingButton = button
             sendDeadline = now + 15
             reply("Review the Codex draft. Say confirm send within fifteen seconds or cancel.")
             return
@@ -420,24 +425,25 @@ extension LiltwingVoice {
             }
             editor = field
         }
-        let dictating = draft.active
+        if draft.active && editor?.matches("") != true {
+            clearConversation()
+            reply("The field changed. Draft discarded.")
+            return
+        }
         switch draft.process(command, front: front) {
         case .reply(let message):
             if !draft.active { editor = nil }
             reply(message)
-        case .forward(let request):
-            if dictating {
-                let body = String(request.dropFirst(6).dropLast())
-                guard let field = editor, field.matches(""), s.session?.insertVoiceDraft(body, editor: field) == true else {
-                    clearConversation()
-                    reply("The editor changed or is unavailable. Nothing inserted.")
-                    return
-                }
-                let ticket = UUID()
-                verification = ticket
-                checkInsertion(field, body, ticket, remaining: 48)
+        case .insert(let body):
+            guard let field = editor, field.matches(""), s.session?.insertVoiceDraft(body, editor: field) == true else {
+                clearConversation()
+                reply("The editor changed or is unavailable. Nothing inserted.")
                 return
             }
+            let ticket = UUID()
+            verification = ticket
+            checkInsertion(field, body, ticket, remaining: 48)
+        case .forward(let request):
             if s.mode == .background, s.captureMode != .app, let plan = WingNavigation(command, now: now) {
                 navigationOrigin = front
                 navigation = plan

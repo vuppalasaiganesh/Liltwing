@@ -379,3 +379,14 @@ def test_voice_that_stays_on_this_mac_is_never_moved_to_deepseek(monkeypatch):
     cfg = Config(provider="deepseek:deepseek-flash", decider="local")
     serve_notes(cfg)
     assert cfg.stt == Config().stt
+
+
+def test_serve_does_not_misdiagnose_a_long_socket_path(monkeypatch):
+    import freefall.server as server
+
+    async def path_error(*args, **kwargs):
+        raise OSError("AF_UNIX path too long")
+
+    monkeypatch.setattr(server, "serve", path_error)
+    with pytest.raises(OSError, match="AF_UNIX path too long"):
+        main(["serve", "--port", "8799", "--provider", "fake:demo"])
