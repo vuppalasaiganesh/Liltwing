@@ -43,14 +43,19 @@ public struct WingGaze {
         guard samples.indices.filter({ region(samples[$0]) == $0 }).count >= 7 else { return nil }
     }
     public func region(_ sample: WingEyes) -> Int? {
+        guard let point = position(sample) else { return nil }
+        return 3 * Int(point.y.rounded()) + Int(point.x.rounded())
+    }
+    /// Fractional tile coordinates. Centers run from zero to two.
+    public func position(_ sample: WingEyes) -> CGPoint? {
         guard sample.near(center) else { return nil }
-        func index(_ axis: CGPoint) -> Int? {
+        func index(_ axis: CGPoint) -> Double? {
             let value = axis.x * (sample.x - center.x) + axis.y * (sample.y - center.y)
             guard abs(value) <= 1.5, abs(abs(value) - 0.5) > 0.08 else { return nil }
-            return Int(value.rounded()) + 1
+            return value + 1
         }
         guard let col = index(horizontal), let row = index(vertical) else { return nil }
-        return 3 * row + col
+        return CGPoint(x: col, y: row)
     }
 }
 

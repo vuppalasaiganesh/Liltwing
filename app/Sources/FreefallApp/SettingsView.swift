@@ -348,8 +348,8 @@ struct SettingsView: View {
     var voice: some View {
         Form {
             Section(header: FormHeader("Liltwing • gaze and gestures")) {
-                Text("Estimate where you look on a nine-tile grid and try a pinch. Camera processing stays on this Mac. Stop voice sessions before testing.")
-                Button("Open gaze lab") { state.visionLab.open() }
+                Text("Calibrate locally, then optionally arm highlighted desktop buttons. Stop other voice sessions first.")
+                Button("Open gaze lab") { state.visionLab.open(state) }
                     .disabled(state.wingActive || state.live || state.listening)
             }
             Section(header: FormHeader("Liltwing • hands-free preview")) {

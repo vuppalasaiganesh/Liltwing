@@ -96,6 +96,7 @@ public struct LiltwingClips {
     private var preRoll = [Data]()
     private var chunks = [Data]()
     private var hot = 0, quiet = 0
+    public var collecting: Bool { !chunks.isEmpty }
     private var dropping = false
     private var recent: [Double] = []
     public init() {}

@@ -1,8 +1,10 @@
 import AVFoundation
 import FreefallCore
 import SwiftUI
+import Speech
+import FreefallClient
 
-/// Opt-in, foreground-only lab. No connection to the desktop executor or planner.
+/// Calibration is foreground-only. Desktop selection requires a separate opt-in.
 final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var window: NSWindow?
     private var camera: WingCamera?
@@ -23,7 +25,57 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     @Published var score = ""
     @Published var active = false
 
-    func open() {
+    private weak var state: AppState?
+    private var pointer: WingPointer?
+    @Published var voice = false
+    var calibrated: Bool { model != nil && tested == 9 && hits >= 7 }
+
+    private var eligible: Bool {
+        guard let s = state else { return false }
+        return s.mode == .background && s.captureMode == .screen && s.confirmRisky &&
+            s.status == .connected && s.session?.stopped == false && s.session?.busy == false &&
+            s.forcedMode == nil && s.disclosureAccepted && !s.live && !s.listening && !s.wingActive &&
+            ![.thinking,.working,.waiting,.paused].contains(s.label) &&
+            (s.session?.speaker as? SystemSpeech)?.isSpeaking != true
+    }
+
+    func arm() {
+        guard calibrated, pointer == nil, let window, window.isKeyWindow, let screen = window.screen,
+              NSScreen.screens.count == 1, eligible, AXIsProcessTrusted() else {
+            prompt = "Connect in Background and Screen mode with confirmations, Accessibility and one display."
+            return
+        }
+        if voice {
+            if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+                prompt = "Allow Speech, then arm again."
+                SFSpeechRecognizer.requestAuthorization { _ in }
+                return
+            }
+            if MicStreamer.permission == .notDetermined {
+                prompt = "Allow microphone, then arm again."
+                AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                return
+            }
+            guard MicStreamer.permission == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized else {
+                prompt = "Voice permissions missing. Uncheck voice for pinch only."; return
+            }
+        }
+        let owner = state?.session
+        let input = WingPointer(screen: screen, grid: screen.frame,
+            allowed: { [weak self, weak owner] in
+                guard let self, let owner else { return false }
+                return self.active && self.eligible && self.state?.session === owner
+            }, end: { [weak self] in self?.close() })
+        do { try input.start(voice: voice, device: state?.chosenMicrophone) }
+        catch { input.stop(); prompt = "On-device English speech unavailable. Try pinch only."; return }
+        pointer = input
+        stable = 0; palm = WingPalm(); samples = []
+        window.orderOut(nil)
+    }
+
+    func open(_ state: AppState) {
+        if pointer != nil { close(); return }
+        self.state = state
         if let window { window.makeKeyAndOrderFront(nil); return }
         guard let screen = NSScreen.main else { return }
         let w = NSWindow(contentRect: .zero, styleMask: [.titled,.closable], backing: .buffered, defer: false)
@@ -39,8 +91,9 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     }
     func close() { window?.close() }
     func windowWillClose(_ notification: Notification) { stop(); window = nil }
-    func windowDidResignKey(_ notification: Notification) { if active { stop() } }
+    func windowDidResignKey(_ notification: Notification) { if active && pointer == nil { stop() } }
     func stop(_ reason: String = "Camera off") {
+        pointer?.stop(); pointer = nil
         sessionID = UUID()
         camera?.stop()
         camera = nil
@@ -69,19 +122,19 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         prompt = "Calibrating 1/9 • Look at the dot and hold your head still"
         let id = sessionID
         start = now; last = now
-        camera = WingCamera { [weak self] eyes, ratio, extensions, error in
+        camera = WingCamera { [weak self] eyes, ratio, extensions, error, captured in
             DispatchQueue.main.async {
                 guard let self, self.sessionID == id else { return }
                 if let error { self.stop(error); return }
-                self.tick(eyes, ratio, extensions)
+                self.tick(eyes, ratio, extensions, captured)
             }
         }
         camera?.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
-            if self?.sessionID == id { self?.stop("Three-minute limit reached. Camera off.") }
+            if self?.sessionID == id { self?.close() }
         }
     }
-    private func tick(_ eyes: WingEyes?, _ ratio: Double?, _ extensions: [Double]) {
+    private func tick(_ eyes: WingEyes?, _ ratio: Double?, _ extensions: [Double], _ captured: Double) {
         let t = now
         if t - last > 0.6 { samples = []; stable = 0; palm = WingPalm(); pinch = WingPinch(); live = nil }
         last = t
@@ -103,7 +156,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     self.target = nil
                     score = "Fresh samples • \(hits)/9 regions correct • \(rejected) uncertain"
                     if hits < 7 { stop("Low accuracy. Adjust lighting and try again."); return }
-                    prompt = "Look at a tile and pinch to mark. Hold an open palm to clear."
+                    prompt = "Preview only. Arm to press outlined controls by pinch or voice. Palm stops."
                 }
             } else {
                 guard let sample else { stop("Eyes not visible. Face the camera and try again."); return }
@@ -118,6 +171,26 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     prompt = "Checking 1/9 • Follow the dot"
                 }
             }
+            return
+        }
+        if let pointer, let window, let screen = window.screen ?? NSScreen.screens.first {
+            if palm.update(spread: ratio, extensions: extensions) { close(); return }
+            guard let eyes, t - captured < 0.45 else {
+                samples = []; pointer.update(nil, ratio: nil, captured: captured); return
+            }
+            samples.append(eyes)
+            if samples.count > 3 { samples.removeFirst() }
+            guard samples.count == 3, let sample = WingEyes.median(samples),
+                  let model, let pos = model.position(sample), model.region(eyes) == model.region(sample) else {
+                pointer.update(nil, ratio: nil, captured: captured); return
+            }
+            // Map the measured grid centers to Quartz points, including the header and padding.
+            let rect = window.convertToScreen(window.contentLayoutRect)
+            let dx = (rect.width - 48 + 12) / 3
+            let dy = (rect.height - 48 - 55 - 12 + 12) / 3
+            let pt = CGPoint(x: rect.minX + 18 + (pos.x + 0.5) * dx,
+                             y: screen.frame.maxY - rect.maxY + 85 + (pos.y + 0.5) * dy)
+            pointer.update(pt, ratio: ratio, captured: captured)
             return
         }
         if palm.update(spread: ratio, extensions: extensions) { selected = nil }
@@ -138,9 +211,13 @@ private struct WingGrid: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(lab.prompt).font(.headline)
-                    Text(lab.score.isEmpty ? "Local camera test • No recording or desktop clicks" : lab.score)
+                    Text(lab.score.isEmpty ? "Local preview • No clicks until armed" : lab.score)
                 }
                 Spacer()
+                if lab.calibrated {
+                    Toggle("Local voice", isOn: $lab.voice).fixedSize()
+                    Button("Arm desktop clicks") { lab.arm() }
+                }
                 if lab.active { Button("Stop camera") { lab.stop() } }
                 else { Button("Start camera test") { lab.begin() } }
                 Button("Close") { lab.close() }.keyboardShortcut(.cancelAction)

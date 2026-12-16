@@ -7,23 +7,23 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "dev.liltwing.vision", qos: .userInitiated)
     private let session = AVCaptureSession()
     private var last = 0.0
-    private let result: (WingEyes?, Double?, [Double], String?) -> Void
-    init(result: @escaping (WingEyes?, Double?, [Double], String?) -> Void) { self.result = result }
+    private let result: (WingEyes?, Double?, [Double], String?, Double) -> Void
+    init(result: @escaping (WingEyes?, Double?, [Double], String?, Double) -> Void) { self.result = result }
 
     func start() {
         queue.async { [self] in
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified),
                   let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input)
-            else { result(nil, nil, [], "Built-in camera unavailable."); return }
+            else { result(nil, nil, [], "Built-in camera unavailable.",0); return }
             if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
             session.addInput(input)
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: queue)
-            guard session.canAddOutput(output) else { result(nil, nil, [], "Video capture unavailable."); return }
+            guard session.canAddOutput(output) else { result(nil, nil, [], "Video capture unavailable.",0); return }
             session.addOutput(output)
             session.startRunning()
-            if !session.isRunning { result(nil, nil, [], "Camera failed to start.") }
+            if !session.isRunning { result(nil, nil, [], "Camera failed to start.",0) }
         }
     }
     func stop() { queue.async { [self] in session.stopRunning() } }
@@ -42,7 +42,7 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
               f.confidence >= 0.75, f.boundingBox.width >= 0.12, let marks = f.landmarks,
               let a = Self.eye(marks.leftEye, marks.leftPupil),
               let b = Self.eye(marks.rightEye, marks.rightPupil)
-        else { result(nil,nil,[],nil); return }
+        else { result(nil,nil,[],nil,now); return }
         let box = f.boundingBox
         let eyes = WingEyes((a.x+b.x)/2, (a.y+b.y)/2, box.midX, box.midY, box.width)
         var ratio: Double?
@@ -69,7 +69,7 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 }
             }
         }
-        result(eyes,ratio,extensions,nil)
+        result(eyes,ratio,extensions,nil,now)
     }
 
     private static func eye(_ contour: VNFaceLandmarkRegion2D?, _ pupil: VNFaceLandmarkRegion2D?) -> CGPoint? {
