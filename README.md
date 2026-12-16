@@ -12,7 +12,9 @@ Liltwing uses macOS Accessibility to find labelled buttons, links, tabs and othe
 
 Apple Vision finds eye and hand landmarks. Nine-point calibration fits a personal gaze model. **Train pinch** optionally learns from your own finger spacing in memory. No camera frames or gesture samples are sent to a provider. This separate local voice listener needs no wake word while armed. Regular hands-free mode must be off.
 
-The prototype requires a standard foreground window on one display. Apps and websites must expose the target through Accessibility. Canvas-only content, many embedded frames, controls without usable labels and protected fields may have no selectable target. No coordinate-click fallback is used. Real accuracy and compatibility remain unmeasured.
+**Visual clicks** is an optional fallback for pixel-only controls such as canvas buttons. Enable it before calibration. It requires Screen Recording permission and processes a small crop locally. When no accessible action is available, an **orange outline** marks recognized English text or a rectangular shape. Keep looking at the highlighted item and repeat “click that” twice, or pinch twice with a release between them, within five seconds. Liltwing takes another look before sending a click to the foreground process. See [visual selection](docs/LILTWING-READINESS.md#visual-selection) for limits.
+
+The prototype requires macOS Accessibility permission and one display. An app does not need to expose an accessibility tree for visual clicks. Protected content, moving targets and unrecognized objects may have no selectable target. OCR can misread labels and geometry cannot determine what an icon does. Use non-sensitive test content. Real accuracy and compatibility remain unmeasured.
 
 ## How conversations work
 

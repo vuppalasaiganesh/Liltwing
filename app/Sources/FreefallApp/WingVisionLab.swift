@@ -28,6 +28,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private weak var state: AppState?
     private var pointer: WingPointer?
     @Published var voice = false
+    @Published var visual = false
     @Published var learning = false
     private var poses: [Double] = []
     private var pinchModel: WingPinchModel?
@@ -79,13 +80,17 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if voice && (MicStreamer.permission != .authorized || SFSpeechRecognizer.authorizationStatus() != .authorized) {
             stop("Voice permission changed. Camera off."); return
         }
+        if visual && !CGPreflightScreenCaptureAccess() {
+            prompt = "Visual clicks need Screen Recording permission. Stop to change settings."
+            return
+        }
         let owner = state?.session
         let input = WingPointer(screen: screen, grid: screen.frame,
             allowed: { [weak self, weak owner] in
                 guard let self, let owner else { return false }
                 return self.active && self.eligible && self.state?.session === owner
             }, end: { [weak self] in self?.close() })
-        do { try input.start(voice: voice, device: state?.chosenMicrophone, model: pinchModel) }
+        do { try input.start(voice: voice, visual: visual, device: state?.chosenMicrophone, model: pinchModel) }
         catch { input.stop(); prompt = "On-device English speech unavailable. Try pinch only."; return }
         pointer = input
         stable = 0; palm = WingPalm(); samples = []
@@ -113,7 +118,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) { if active && pointer == nil { stop() } }
     func stop(_ reason: String = "Camera off") {
         pointer?.stop(); pointer = nil
-        voice = false
+        voice = false; visual = false
         poses = []; learning = false; pinchModel = nil
         sessionID = UUID()
         camera?.stop()
@@ -151,9 +156,9 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             } else { prompt = "Camera permission unavailable. Check Privacy & Security." }
             return
         }
-        let requestedVoice = voice
+        let requestedVoice = voice, requestedVisual = visual
         stop()
-        voice = requestedVoice
+        voice = requestedVoice; visual = requestedVisual
         active = true
         tested = 0; hits = 0; rejected = 0; score = ""
         target = 0
@@ -256,7 +261,11 @@ private struct WingGrid: View {
                 }
                 Spacer()
                 if !lab.active {
-                    Toggle("Local voice for clicks", isOn: $lab.voice).fixedSize()
+                    VStack(alignment: .leading) {
+                        Toggle("Local voice for clicks", isOn: $lab.voice)
+                        Toggle("Visual clicks • read screen near gaze", isOn: $lab.visual)
+                            .help("Local OCR and shape detection. Repeat to click the highlighted coordinates.")
+                    }.fixedSize()
                 }
                 if lab.calibrated && !lab.learning {
                     Button("Train pinch") { lab.trainPinch() }

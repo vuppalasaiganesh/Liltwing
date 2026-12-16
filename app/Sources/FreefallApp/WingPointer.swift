@@ -17,6 +17,12 @@ final class WingPointer {
     private var pinch = WingPinch()
     private var pinchModel: WingPinchModel?
     private var candidate: WingControl?
+    private var visualEnabled = false
+    private var pixel: WingVisualTarget?
+    private var scan: Task<Void,Never>?
+    private var verifying = false
+    private var lastVisual = 0.0
+    private var foundAt = 0.0
     private var point = CGPoint.zero
     private let screen: NSScreen
     private let grid: CGRect
@@ -38,7 +44,8 @@ final class WingPointer {
         self.screen = screen; self.grid = grid; self.allowed = allowed; self.end = end
     }
 
-    func start(voice: Bool, device: UInt32?, model: WingPinchModel?) throws {
+    func start(voice: Bool, visual: Bool, device: UInt32?, model: WingPinchModel?) throws {
+        visualEnabled = visual
         pinchModel = model
         if voice {
             guard let local = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
@@ -88,6 +95,7 @@ final class WingPointer {
     }
     func stop() {
         stopped = true
+        scan?.cancel(); scan = nil; pixel = nil
         if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
         activation = nil
         watchdog?.invalidate(); watchdog = nil
@@ -96,9 +104,42 @@ final class WingPointer {
         outline.orderOut(nil); bar.orderOut(nil)
     }
     private func clear() {
+        scan?.cancel(); scan = nil; pixel = nil; verifying = false
         candidate = nil; intent = WingIntent(); pinch = WingPinch(); dwell.observe(nil,now: now)
         outline.orderOut(nil)
         status.stringValue = mic.running ? "Camera + mic • Waiting for one clear target" : "Camera • Waiting for one clear target"
+    }
+
+    private func lookForPixels(at gaze: CGPoint) {
+        guard visualEnabled, scan == nil, now - lastVisual >= 0.70 else { return }
+        lastVisual = now
+        let grid = grid
+        scan = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            let hit = await WingVisualTarget.find(gaze:gaze,grid:grid)
+            guard let self, !Task.isCancelled else { return }
+            self.scan = nil
+            guard self.valid, self.now - self.lastFrame < 0.45, self.now - self.lastVisual < 2,
+                  let hit, hit.visual.frame.contains(self.point) else { return }
+            self.pixel = hit
+            self.foundAt = self.now
+        }
+    }
+
+    private func pressPixels(_ hit: WingVisualTarget) {
+        verifying = true
+        status.stringValue = "Rechecking visual target…"
+        scan = Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            let posted = await hit.press(gaze:self.point) {
+                !Task.isCancelled && self.valid && self.pixel?.id == hit.id &&
+                self.now - self.lastFrame < 0.45 && hit.visual.frame.contains(self.point)
+            }
+            guard !Task.isCancelled else { return }
+            self.scan = nil
+            self.clear()
+            self.status.stringValue = posted ? "Visual click requested" : "Visual target changed • No click"
+        }
     }
 
     func update(_ gaze: CGPoint?, ratio: Double?, captured: Double) {
@@ -107,21 +148,31 @@ final class WingPointer {
         lastFrame = captured
         guard let gaze, now - captured < 0.45 else { clear(); return }
         point = gaze
+        if let pixel, !pixel.visual.frame.insetBy(dx:-3,dy:-3).contains(gaze) || now - foundAt > 10 {
+            clear(); return
+        }
+        if verifying { return }
         if now - lastScan >= 0.20 {
             lastScan = now
-            guard let next = WingControl.resolve(gaze: gaze,grid: grid) else { clear(); return }
-            if candidate?.same(next) != true { clear(); candidate = next }
-            dwell.observe(candidate?.id,now: now)
+            if let next = WingControl.resolve(gaze: gaze,grid: grid) {
+                if candidate?.same(next) != true { clear(); candidate = next }
+            } else {
+                if candidate != nil { clear() }
+                guard pixel != nil else { lookForPixels(at:gaze); return }
+            }
+            guard let r = candidate?.frame ?? pixel?.visual.frame,
+                  let name = candidate?.name ?? pixel?.visual.label else { clear(); return }
+            dwell.observe(candidate?.id ?? pixel?.id,now: now)
             if dwell.ticket == nil { outline.orderOut(nil); pinch = WingPinch() }
             else {
-                let r = next.frame
+                outline.contentView?.layer?.borderColor = (pixel == nil ? NSColor.systemTeal : NSColor.systemOrange).cgColor
                 let frame = CGRect(x:r.minX,y:grid.height-r.maxY,width:r.width,height:r.height).insetBy(dx:-4,dy:-4)
                 guard !bar.frame.intersects(frame) else { clear(); return }
                 outline.setFrame(frame, display: true)
                 outline.orderFrontRegardless()
                 let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
                 let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")
-                status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + next.name
+                status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + (pixel == nil ? "" : "Visual • ") + name
             }
         }
         guard let ticket = dwell.ticket else { return }
@@ -129,15 +180,17 @@ final class WingPointer {
     }
 
     private func select(_ token: UUID?, via: WingIntent.Input) {
-        guard valid, outline.isVisible, bar.isVisible, now - lastFrame < 0.5, let target = candidate,
+        guard valid, outline.isVisible, bar.isVisible, now - lastFrame < 0.5, let name = candidate?.name ?? pixel?.visual.label,
               let token, token == dwell.ticket else { return }
-        guard intent.confirm(token,via: via,repeatRequired: target.repeatRequired,now: now) else {
-            status.stringValue = "Repeat same input in 5s • " + target.name
+        guard intent.confirm(token,via: via,repeatRequired: candidate?.repeatRequired ?? true,now: now) else {
+            status.stringValue = "Repeat same input in 5s • " + name
             pinch = WingPinch()
             return
         }
         guard dwell.consume(token,now: now) else { return }
         outline.orderOut(nil)
+        if let pixel { pressPixels(pixel); return }
+        guard let target = candidate else { clear(); return }
         let pressed = target.press(gaze: point,grid: grid) { self.valid && self.now - self.lastFrame < 0.5 }
         clear()
         status.stringValue = pressed ? "Press requested • " + target.name : "Target changed • No retry"

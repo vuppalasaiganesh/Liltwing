@@ -124,15 +124,18 @@ public struct WingHit {
         "read more","show more","show less","expand","collapse","play","pause","mute","unmute","refresh",
         "reload","overview","documentation","details","contents","menu","library","history"
     ]
-    private static func safeURL(_ raw: String) -> Bool {
+    public static func safeURL(_ raw: String) -> Bool {
         guard let u = URLComponents(string: raw), let scheme = u.scheme?.lowercased(),
               ["https","http"].contains(scheme), u.host?.isEmpty == false,
               u.user == nil, u.password == nil else { return false }
         return sensitive.isDisjoint(with: LiltwingTurns.words(u.path + " " + (u.query ?? "") + " " + (u.fragment ?? "")).split(separator:" ").map(String.init))
     }
+    public static func permitsApp(_ app: String) -> Bool {
+        !app.isEmpty && !["dev.liltwing.mac","com.apple.systempreferences","com.apple.SecurityAgent",
+                          "com.apple.Passwords","com.apple.keychainaccess","com.apple.loginwindow"].contains(app)
+    }
     public static func match(_ path: [Self], app: String) -> Match? {
-        guard !app.isEmpty, !["dev.liltwing.mac","com.apple.systempreferences","com.apple.SecurityAgent",
-              "com.apple.Passwords","com.apple.keychainaccess","com.apple.loginwindow"].contains(app),
+        guard permitsApp(app),
               path.count <= 36, path.last?.role == "AXWindow",
               !path.contains(where: { $0.protected || excluded.contains($0.role) || excluded.contains($0.subrole) })
         else { return nil }

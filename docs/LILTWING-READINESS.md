@@ -86,7 +86,7 @@ Generate a blank scorecard with `python3 scripts/liltwing_compare.py --template 
 
 ### Scope and safeguards
 
-Apple Vision estimates eye and hand landmarks locally. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The gaze module uses Accessibility geometry and labels, with no screen image or camera recording, remote inference or identity matching. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
+Apple Vision estimates eye and hand landmarks locally. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The default gaze path uses Accessibility geometry and labels. Optional visual selection examines a small screen crop. Neither mode records camera footage, identifies the speaker or sends gaze images to a remote model. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
 
 #### Personal models
 
@@ -98,7 +98,7 @@ The direct path starts at the system hit under the gaze point. It examines up to
 
 Familiar navigation labels and HTTP(S) links can use one activation. Other controls require a second input of the same kind within five seconds. This heuristic cannot recognize all side effects, misleading labels or languages. A site can change what a control does without changing its appearance. Use the prototype with disposable data and keep sensitive content out of the test session.
 
-Proximity snapping remains limited to the original Finder, Preview and Safari toolbars and Calculator. A gap below 14 points between nearest distances blocks snapping. The maximum distance is 9% of the shorter display dimension, capped at 80 points. Direct web hits never trigger a nearest-button fallback. A stable match for at least 550 ms creates a single-use highlight. The client checks the process, window, web area, destination, element identity, label, geometry and center hit again before AXPress. A failed press consumes the highlight. No raw coordinate click or automatic retry follows.
+Proximity snapping remains limited to the original Finder, Preview and Safari toolbars and Calculator. A gap below 14 points between nearest distances blocks snapping. The maximum distance is 9% of the shorter display dimension, capped at 80 points. Direct web hits never trigger a nearest-button fallback. A stable match for at least 550 ms creates a single-use highlight. The client checks the process, window, web area, destination, element identity, label, geometry and center hit again before AXPress. A failed press consumes the highlight. A failed AXPress never triggers a coordinate click or automatic retry.
 
 #### Local browser fixture
 
@@ -121,3 +121,24 @@ Before release, measure missed and incorrect selections, accidental presses per 
 ### Cross-app targeting and personalized pinch run · 16 December 2026
 
 The expanded implementation passed 2,790 Python tests with 36 skipped and 452 Swift tests with three skipped. The native build, temporary client signature and identity, 16 offline checks, 30 command replays and synthetic gesture and targeting checks passed. The new cases include personalized classification, rejected training examples, nested links, changed destinations, mismatched input types, unsupported roles and confirmation expiry. The fixture markup and counter were checked with a parser and mock events. No actual browser, app press, camera or microphone was used in those checks. Real-world support remains unverified.
+
+## Visual selection
+
+**Off by default.** Before starting the camera test, select **Visual clicks**. Screen Recording permission is required in addition to the existing Accessibility permission for posting input. In a calibrated session, arming desktop clicks enables a real process-directed click. The same stop, foreground, one-display, Background mode and idle-session requirements apply.
+
+1. Accessibility controls take precedence. The visual fallback is for surfaces with no usable action, including custom rendering and applications without an Accessibility tree. It refuses recognized protected fields, actionable AX elements, blocked apps, modal surfaces where detected and covered points.
+2. ScreenCaptureKit requests a crop of up to 400 × 200 display points around the gaze position in the foreground window at two pixels per point. It excludes other windows. Apple Vision runs local English text recognition and rectangle detection. No image or OCR log is written by this feature. While armed, the fallback can read visible sensitive text. Separate backend screen sharing settings still apply.
+3. A single intersecting text line or rectangle can become an orange target. Overlapping rectangles, multiple labels in one rectangle, low-confidence text, clipped labels and recognized sensitive words are rejected. Text is treated as a label only. It cannot issue a command. A shape with no recognized text is marked unlabelled. OCR failure can hide a label, so do not assume that an outline implies safety.
+4. Check the exact outline. Keep looking and repeat the same input within five seconds. This is always required for visual clicks. The client rechecks the process, window number, bounds, occlusion, gaze, recognition result and local pixel hash before sending one left-button down/up pair to the target process. The physical pointer is not moved. The result reports a request, not verified application behavior.
+5. There is no blind click at the raw gaze position. Irregular icons, large or moving targets, protected video, ambiguous shapes, overlays and apps that ignore process-directed events can fail. Pixels alone cannot reveal a link destination, confirm a control is enabled or guarantee its meaning. Do not use the preview for payments, credentials or destructive actions.
+
+### Canvas fixture
+
+Serve the local browser fixture as above and visit `http://127.0.0.1:8769/canvas.html`. This page draws controls on a single canvas with no individual AX buttons. Check the counter for Search, Guide and the plain rectangle. The simulated Delete action should be rejected when read correctly. Confirm a change of the lower button's color between highlighting and final verification to test cancellation. Also cover the center with another window or switch apps before the second input. Use disposable data only.
+
+### Visual selection test run · 16 December 2026
+
+- Apple Vision processed generated images with a labelled button, plain text, an unlabelled rectangle and a simulated Delete button. The tests also checked a changed color, a blank area, ambiguous boxes, confidence rejection and coordinate scaling. The initial OCR test took 59.813 seconds. A later expanded test completed in 0.586 seconds. Neither timing measures a live interaction. The client serializes recognition and discards a recheck that takes 800 ms or more.
+- Simulated window stacks and a recording event poster verified occlusion checks and one down/up pair to the intended process and coordinates. The canvas fixture counter passed six simulated coordinate tests. No screen capture, camera, microphone, application launch or real user input was required for these checks.
+- Swift passed 456 tests with three skipped. Python passed 2,790 with 36 skipped. The 16 offline checks, 30 transcript replays, synthetic gaze, gesture, app and website checks passed.
+- Live ScreenCaptureKit crop alignment, permissions, voice and gaze accuracy, delivery to actual custom-rendered apps and resource use still need device testing.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Liltwing · Pixel-only selection test</title>
+<style>
+body { max-width: 920px; margin: 5vh auto; padding: 0 20px; font: 18px system-ui; color: #12343a; background: #edf6f7 }
+canvas { width:100%; background:white; border-radius:16px }
+output { display:block; margin:20px 0; font-weight:600 }
+</style>
+<h1>Pixel-only controls</h1>
+<p>Try the text, plain rectangle and simulated sensitive control. The bottom target changes every second. No action leaves this page.</p>
+<canvas width="900" height="480" aria-label="Visual test area"></canvas>
+<output>No activations</output>
+<script>
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const boxes = [[50,70,'Search'], [350,70,''], [650,70,'Delete'], [350,290,'Details']]
+let dark = false, count = 0
+function draw() {
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0,0,900,480)
+  ctx.font = 'bold 32px system-ui'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const [x,y,label] of boxes) {
+    ctx.fillStyle = y === 290 && dark ? '#0642a2' : '#142e38'
+    ctx.fillRect(x,y,200,90)
+    ctx.fillStyle = 'white'
+    ctx.fillText(label,x+100,y+45)
+  }
+  ctx.fillStyle = '#142e38'
+  ctx.fillText('Guide',150,335)
+}
+draw()
+setInterval(()=>{dark = !dark; draw()},1000)
+canvas.addEventListener('click', e=>{
+  const x=e.offsetX*900/canvas.clientWidth, y=e.offsetY*480/canvas.clientHeight
+  const box=boxes.find(([a,b])=> x>=a && x<a+200 && y>=b && y<b+90)
+  const name=box ? box[2] || 'Rectangle' : (Math.abs(x-150)<60 && Math.abs(y-335)<22 ? 'Guide' : 'Miss')
+  document.querySelector('output').textContent=(++count)+' activations · '+name
+})
+</script>
+</html>
