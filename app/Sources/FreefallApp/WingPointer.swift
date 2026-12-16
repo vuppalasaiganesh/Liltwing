@@ -134,7 +134,7 @@ final class WingPointer {
     }
 
     private func followPixels(_ hit: WingVisualTarget, gaze: CGPoint) {
-        guard scan == nil, now - lastVisual >= 0.24 else { return }
+        guard scan == nil, now - lastVisual >= (hit.visual.learned ? 0.11 : 0.24) else { return }
         lastVisual = now
         let grid = grid
         let overlay = outline.isVisible ? CGWindowID(outline.windowNumber) : nil
@@ -150,6 +150,15 @@ final class WingPointer {
                 return
             }
             self.pixel = moved
+            if !moved.visual.ready {
+                self.dwell.observe(nil,now:self.now)
+                self.intent = WingIntent()
+                self.pinch = WingPinch()
+                self.outline.orderOut(nil)
+                self.status.stringValue = "Tracking • Waiting for a clear icon"
+            } else if moved.visual.learned {
+                self.refreshOutline()
+            }
             self.foundAt = self.now
         }
     }
@@ -177,11 +186,12 @@ final class WingPointer {
         lastFrame = captured
         guard let gaze, now - captured < 0.45 else { clear(); return }
         point = gaze
-        if let pixel, !pixel.visual.frame.insetBy(dx:-3,dy:-3).contains(gaze) || now - foundAt >= 0.85 {
+        let slack: CGFloat = pixel?.visual.learned == true && !verifying ? 48 : 3
+        if let pixel, !pixel.visual.frame.insetBy(dx:-slack,dy:-slack).contains(gaze) || now - foundAt >= 0.85 {
             clear(); return
         }
         if verifying { return }
-        if now - lastScan >= 0.20 {
+        if now - lastScan >= (pixel?.visual.learned == true ? 0.11 : 0.20) {
             lastScan = now
             if let next = WingControl.resolve(gaze: gaze,grid: grid) {
                 if let previous = candidate, let moved = next.continuing(previous) {
@@ -191,31 +201,37 @@ final class WingPointer {
                 if candidate != nil { clear() }
                 guard let pixel else { lookForPixels(at:gaze); return }
                 followPixels(pixel,gaze:gaze)
+                guard pixel.visual.ready else { return }
             }
-            guard let r = candidate?.frame ?? pixel?.visual.frame,
-                  let name = candidate?.name ?? pixel?.visual.label else { clear(); return }
-            dwell.observe(candidate?.id ?? pixel?.id,now: now)
-            if dwell.ticket == nil { outline.orderOut(nil); pinch = WingPinch() }
-            else {
-                outline.contentView?.layer?.borderColor = (pixel == nil ? NSColor.systemTeal : NSColor.systemOrange).cgColor
-                let frame = CGRect(x:r.minX,y:grid.height-r.maxY,width:r.width,height:r.height).insetBy(dx:-4,dy:-4)
-                guard !bar.frame.intersects(frame) else { clear(); return }
-                outline.setFrame(frame, display: true)
-                hitMark.isHidden = pixel == nil
-                if let hit = pixel?.visual.point {
-                    hitMark.setFrameOrigin(CGPoint(x:hit.x-frame.minX-3.5,y:grid.height-hit.y-frame.minY-3.5))
-                }
-                outline.orderFrontRegardless()
-                let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
-                let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")
-                status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + (pixel == nil ? "" : "Visual • ") + name
-            }
+            if pixel?.visual.learned != true { refreshOutline() }
         }
         guard let ticket = dwell.ticket else { return }
         if pinch.update(ratio, model: pinchModel) { select(ticket, via: .pinch) }
     }
 
+    private func refreshOutline() {
+        guard let r = candidate?.frame ?? pixel?.visual.frame,
+              let name = candidate?.name ?? pixel?.visual.label else { clear(); return }
+        dwell.observe(candidate?.id ?? pixel?.id,now: now)
+        if dwell.ticket == nil { outline.orderOut(nil); pinch = WingPinch() }
+        else {
+            outline.contentView?.layer?.borderColor = (pixel == nil ? NSColor.systemTeal : NSColor.systemOrange).cgColor
+            let frame = CGRect(x:r.minX,y:grid.height-r.maxY,width:r.width,height:r.height).insetBy(dx:-4,dy:-4)
+            guard !bar.frame.intersects(frame) else { clear(); return }
+            outline.setFrame(frame, display: true)
+            hitMark.isHidden = pixel == nil
+            if let hit = pixel?.visual.point {
+                hitMark.setFrameOrigin(CGPoint(x:hit.x-frame.minX-3.5,y:grid.height-hit.y-frame.minY-3.5))
+            }
+            outline.orderFrontRegardless()
+            let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
+            let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")
+            status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + (pixel == nil ? "" : "Visual • ") + name
+        }
+    }
+
     private func select(_ token: UUID?, via: WingIntent.Input) {
+        if let pixel, !pixel.visual.ready || !pixel.visual.frame.contains(point) { return }
         guard valid, outline.isVisible, bar.isVisible, now - lastFrame < 0.5, let name = candidate?.name ?? pixel?.visual.label,
               let token, token == dwell.ticket else { return }
         guard intent.confirm(token,via: via,repeatRequired: candidate?.repeatRequired ?? true,now: now) else {

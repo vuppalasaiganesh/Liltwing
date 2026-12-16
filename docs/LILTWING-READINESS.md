@@ -149,7 +149,26 @@ Keep looking at the highlighted item. An accessible control retains its selectio
 
 For an irregular icon, Liltwing samples at most 160 × 160 display points around the gaze location. It estimates the local background from the border, separates contrasting connected shapes and rejects clipped or ambiguous matches. A distance transform finds a thick part of the foreground, so a ring can be clicked on its stroke. The orange dot previews the point. If the icon moves, the final check uses the corresponding point on the refreshed symbol. Thin lines, low contrast, textured backgrounds, multiple pieces and nearby text may prevent detection. Segmentation does not identify an icon's meaning.
 
-The tracker accepts translation with unchanged size and at most 40% of the width and height per observation, capped at 32 points overall. For visual controls, it compares the label, local hit offset and exact pixel fingerprint including nearby context. It samples no faster than once per 240 ms while following a visual target. New observations must arrive in less than a second and take less than 500 ms. A final speed and latency check rejects motion that could carry the hit point outside the target. Changes in antialiasing, resizing, animation within the icon or scrolling backgrounds can cause a reset. Identical objects trading places may be indistinguishable.
+The original tracker for accessible controls and visual targets without a learned model accepts translation with unchanged size and at most 40% of the width and height per observation, capped at 32 points overall. For visual controls, it compares the label, local hit offset and exact pixel fingerprint including nearby context. It samples no faster than once per 240 ms while following a visual target. New observations must arrive in less than a second and take less than 500 ms. A final speed and latency check rejects motion that could carry the hit point outside the target. Changes in antialiasing, resizing, animation within the icon or scrolling backgrounds can cause a reset. Identical objects trading places may be indistinguishable.
+
+### Local icon tracking on an 8 GB M1
+
+After a clear first view, Liltwing can fit a nearest-centroid color classifier and sparse shape template for an unlabelled icon 12–112 points across. It learns from the foreground stroke and surrounding pixels once per target. It keeps the template fixed during overlap and discards it on reset. No weights are downloaded. A least-squares velocity estimate from up to four positions narrows the next search while allowing sudden stops. Only measured positions can move the outline.
+
+Intermediate scans use a window crop of at most 192 × 160 pixels, spaced at least 110 ms apart. A one-byte foreground mask separates the learned color from changing scenery. The search requires the gaze to intersect the proposed bounds. Competing strong matches, gaps over 650 ms and displacements over 72 points reset tracking. A partial match can keep tracking while hiding the outline and clearing both confirmations. Wait for a clear view and confirm again.
+
+Before a click, the full-resolution crop goes through OCR and segmentation again. The frame and interior point must agree with the match. The original final movement and latency limits still apply. Rapid motion can be tracked yet remain too fast to click. A textured background can still prevent acquisition or verification. Same-color occlusion, identical icons swapping places, animated artwork and abrupt direction changes remain difficult.
+
+Run the isolated benchmark from the repository root with the following commands.
+
+```sh
+cd app
+mkdir -p .build/cache
+swiftc -O -module-cache-path "$PWD/.build/cache" Sources/FreefallClient/WingTracker.swift ../scripts/WingTrackerBench.swift -o .build/tracker-bench
+/usr/bin/time -l .build/tracker-bench
+```
+
+On the 8 GB Apple M1, 80 synthetic sequences each moved a ring by 34–42 points per frame at simulated 8 Hz across changing stripes. A red disk covered the intended hit on each middle frame. All 240 estimates were within one point per axis. All 160 clear frames passed the tracker readiness check and all 80 covered frames withheld readiness. Median compute time was 0.216 ms, p95 was 0.238 ms, and the standalone process peaked at about 9 MiB resident memory. Timing excludes rendering, system capture, gaze, OCR, speech and event delivery. This controlled test cannot establish real desktop accuracy or total app memory use.
 
 ### Motion fixture
 

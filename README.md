@@ -16,7 +16,7 @@ Apple Vision finds eye and hand landmarks. Nine-point calibration fits a persona
 
 The prototype requires macOS Accessibility permission and one display. An app does not need to expose an accessibility tree for visual clicks. Protected content, fast or changing targets and unrecognized objects may have no selectable target. OCR can misread labels and geometry cannot determine what an icon does. Use non-sensitive test content. Real accuracy and compatibility remain unmeasured.
 
-**Following movement.** Keep looking at the same highlighted item as it moves. The outline can follow small translations of an accessible control or a visually unchanged symbol. For hollow and concave icons, an orange dot previews the intended click inside a visible stroke. A jump, loss of tracking or change of appearance cancels the selection. [Motion test and limits](docs/LILTWING-READINESS.md#irregular-icons-and-moving-targets)
+**Following movement.** Keep looking at the same highlighted item as it moves. The outline can follow small movements of accessible controls. For distinct, high-contrast icons, a local model learns the foreground and follows faster movement across changing backgrounds. For hollow and concave icons, an orange dot previews the intended click inside a visible stroke. If another icon covers the dot, wait for the outline to return and repeat your confirmation. Ambiguous matches or excessive motion can cancel the click. [Motion test and limits](docs/LILTWING-READINESS.md#irregular-icons-and-moving-targets)
 
 ## How conversations work
 

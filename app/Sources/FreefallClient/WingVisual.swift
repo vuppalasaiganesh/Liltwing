@@ -12,6 +12,26 @@ public struct WingVisual: Equatable {
     let clearance: Double
     private let signature: Data
 
+    private var tracker: WingTracker? = nil
+    public var learned: Bool { tracker != nil }
+    public private(set) var ready = true
+
+    func following(_ image: CGImage, crop: CGRect, gaze: CGPoint,
+                   expected: CGPoint, radius: Double, verify: Bool) -> Self? {
+        guard let tracker, let match = tracker.locate(image,crop:crop,gaze:gaze,
+            expected:expected,radius:radius) else { return nil }
+        if verify {
+            // Re-run OCR and segmentation independently before posting. Never
+            // substitute a prediction or redirect to a different interior point.
+            guard ready, match.ready, let fresh = Self.detect(image,in:crop,gaze:gaze),
+                  fresh.label == label, fresh.frame == match.frame, fresh.point == match.point,
+                  fresh.learned else { return nil }
+            return fresh
+        }
+        return Self(frame:match.frame,label:label,point:match.point,clearance:clearance,
+                    signature:signature,tracker:tracker,ready:match.ready)
+    }
+
     func follows(_ previous: Self) -> Bool {
         label == previous.label && signature == previous.signature &&
         WingMotion.follows(previous.frame,frame) &&
@@ -75,6 +95,7 @@ public struct WingVisual: Equatable {
         }
         let shapes = rects.map { convert($0.boundingBox,in:crop) }
         let frame: CGRect, name: String, point: CGPoint, clearance: Double
+        var isGlyph = false
         // Vision can fit several rectangles to the empty center of a ring.
         // Prefer a single connected non-solid mask when it contains all such
         // detections or a single concentric outer fit. Never bypass OCR labels.
@@ -88,6 +109,7 @@ public struct WingVisual: Equatable {
                     box.height <= r.height*1.45 && hypot(box.midX-r.midX,box.midY-r.midY) <= 3)
            }),
            !labels.contains(where: { $0.frame.intersects(glyph.frame.insetBy(dx:-5,dy:-5)) }) {
+            isGlyph = true
             frame = glyph.frame; name = "Unlabelled icon"
             point = glyph.point; clearance = Double(glyph.clearance)
         } else {
@@ -107,6 +129,10 @@ public struct WingVisual: Equatable {
                    bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),let bytes = ctx.data else { return nil }
         ctx.draw(detail,in:CGRect(x:0,y:0,width:detail.width,height:detail.height))
         let hash = SHA256.hash(data:Data(bytes:bytes,count:ctx.bytesPerRow*ctx.height))
-        return Self(frame:frame,label:name,point:point,clearance:clearance,signature:Data(hash))
+        var hit = Self(frame:frame,label:name,point:point,clearance:clearance,signature:Data(hash))
+        if isGlyph {
+            hit.tracker = WingTracker(image,crop:crop,frame:frame,point:point,clearance:clearance)
+        }
+        return hit
     }
 }
