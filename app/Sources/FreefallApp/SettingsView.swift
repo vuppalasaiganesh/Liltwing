@@ -343,8 +343,28 @@ struct SettingsView: View {
 
     @ViewState var microphoneList: [AudioInputDevice] = []
 
+    @ViewState private var wingKey = ""
+    @ViewState private var wingConsent = false
     var voice: some View {
         Form {
+            Section(header: FormHeader("Liltwing • hands-free preview")) {
+                Text("Local English recognition checks for “Hey Liltwing”. Groq receives command audio and follow-ups for 30 seconds. ChatGPT receives requests and screen context. Nearby voices can give commands.")
+                SecureField("Groq Free API key", text: $wingKey)
+                Toggle("I verified the Groq Free plan and agree to this sharing", isOn: $wingConsent)
+                    .disabled(state.wingActive)
+                HStack {
+                    Button("Save in Keychain") {
+                        let key = wingKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                        wingKey = ""
+                        state.wingMessage = key.hasPrefix("gsk_") && KeychainStore.save(key, account: LiltwingGroq.account)
+                            ? "Key saved. Start to test." : "Key not saved."
+                    }.disabled(!wingConsent || wingKey.isEmpty || state.wingActive)
+                    Button(state.wingActive ? "Stop hands-free" : "Start hands-free") {
+                        if state.wingActive { state.wing.disable() } else { state.wing.enable() }
+                    }.disabled(!state.wingActive && !wingConsent)
+                }
+                Text(state.wingMessage).accessibilityLabel("Hands-free status: " + state.wingMessage)
+            }
             Section(header: FormHeader("Voice")) {
                 Picker("Microphone", selection: Binding(get: { state.companion.microphoneUID ?? "" },
                                                         set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
@@ -355,7 +375,7 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent("Format") { Text("24 kHz mono, 40 ms chunks").font(T.mono).foregroundStyle(P.ink2) }
-                Text("The microphone opens while you hold the talk keys, and stays open while Live is on. A chosen microphone that is unplugged falls back to the system default.")
+                Text("The microphone opens while you hold the talk keys or use Live or hands-free mode. A chosen microphone that is unplugged falls back to the system default.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
             Section(header: FormHeader("Speech to text")) {

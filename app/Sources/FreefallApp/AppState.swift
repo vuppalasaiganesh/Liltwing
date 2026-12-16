@@ -314,6 +314,9 @@ final class AppState: ObservableObject {
     @Published var label: BuddyState = .idle
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
+    @Published var wingActive = false
+    @Published var wingMessage = "Off"
+    lazy var wing = LiltwingVoice(self)
     @Published var listening = false
     @Published var live = false
     @Published var liveDetail: String?
@@ -504,7 +507,7 @@ final class AppState: ObservableObject {
     var sharedApp: String? { privateApp.isEmpty ? nil : privateApp }
 
     var menuBarActivity: MenuBarActivity {
-        MenuBarActivity(label: status == .connected ? label : .idle, microphoneOpen: listening || live)
+        MenuBarActivity(label: status == .connected ? label : .idle, microphoneOpen: listening || live || wingActive)
     }
 
     /// The streaming indicator line, while connected.
@@ -869,6 +872,7 @@ final class AppState: ObservableObject {
     }
 
     func stop() {
+        if wingActive { wing.disable() }
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
     }
@@ -878,6 +882,7 @@ final class AppState: ObservableObject {
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
+        if wingActive { wing.disable() }
         if on == live { return }
         if !on { wantsLive = false; endLive(notify: true); return }
         // Live streams the mic to its model: refused while the voice stays on
@@ -925,6 +930,7 @@ final class AppState: ObservableObject {
 
     /// Push to talk: hold ⌃Space. In Live mode the mic is already open.
     func startListening() {
+        if wingActive { wing.disable() }
         session?.stopSpeaking()  // the talk shortcut silences Freefall at once
         guard !listening, !live else { return }
         guard disclosureAccepted else { needsDisclosure = true; showDisclosure(); return }

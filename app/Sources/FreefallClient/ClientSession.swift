@@ -788,7 +788,10 @@ public final class ClientSession {
     /// A `say` line: the bubble, and the voice unless Live is talking itself.
     func say(_ text: String) {
         overlay?.model.say(text)
-        if live == nil, !stopped { speaker?.speak(text) }
+        if live == nil, !stopped {
+            let safe = LiltwingTurns.addressedElsewhere(text) ? "Please check my reply on screen." : text
+            speaker?.speak(safe)
+        }
         events.say(text)
     }
 

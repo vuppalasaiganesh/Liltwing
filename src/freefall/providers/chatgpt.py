@@ -733,7 +733,7 @@ class ChatGPTProvider:
         if self.workdir:
             Path(self.workdir).mkdir(mode=0o700, parents=True, exist_ok=True)
         client = await shared_client(argv, self.workdir, self._factory)
-        if not client.account:
+        if not client.account or client.account.get("type") != "chatgpt":
             raise ProviderError(f"the Codex CLI is not signed in. {SIGN_IN_HINT}")
         return client
 
