@@ -40,6 +40,13 @@ import CoreGraphics
             gate.observe(newID,now:0.8)
             precondition(!gate.consume(old,now:0.81))
         }
+        var delayed = ready()
+        precondition(delayed.speechTicket(now:0.7) == nil)
+        precondition(delayed.speechTicket(now:0.8) != nil)
+        let oldVoice = delayed.speechTicket(now:0.8)
+        delayed.observe(id,now:1.15)
+        precondition(delayed.ticket == nil && !delayed.consume(oldVoice,now:1.16))
+        precondition(pick(390) == nil)
         var expired = ready()
         let previous = expired.ticket
         precondition(!expired.consume(previous,now:1.11))
@@ -68,6 +75,26 @@ import CoreGraphics
             precondition(presses == 1)
             gate.observe(id,now:1.0); gate.observe(id,now:1.6)
             precondition(gate.ticket == nil)
+        }
+        // Exercise the same final dispatch as WingControl without AX access.
+        enum Situation: CaseIterable { case valid, missing, moved, covered, stopped, stoppedDuringCheck, failed }
+        for situation in Situation.allCases {
+            var allowed = situation != .stopped
+            var attempts = 0
+            let result = WingSelection.press(resolve: { () -> Int? in
+                precondition(allowed)
+                if situation == .missing { return nil }
+                return situation == .moved ? 8 : 7
+            }, matches: { $0 == 7 }, visible: { _ in
+                if situation == .stoppedDuringCheck { allowed = false }
+                return situation != .covered
+            }, allowed: { allowed }, perform: { key in
+                precondition(key == 7)
+                attempts += 1
+                return situation != .failed
+            })
+            precondition(result == (situation == .valid))
+            precondition(attempts == ([.valid, .failed].contains(situation) ? 1 : 0))
         }
         var clips = LiltwingClips()
         for _ in 0..<4 { _ = clips.push(Data(repeating:10,count:1920)) }

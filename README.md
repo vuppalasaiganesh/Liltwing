@@ -4,9 +4,11 @@ A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://g
 
 **Development preview · no installer or release yet.** The native target builds and the offline checks run. A live microphone, cloud services and desktop control have not been validated together. [Read the readiness checklist](docs/LILTWING-READINESS.md).
 
-## Camera experiment
+## Look, then speak or pinch
 
-The optional [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) estimates which of nine tiles you look at. Pinch to mark and hold an open palm to clear. Camera capture is off by default and limited to the test window session. There are no desktop clicks. Accuracy on real people remains unmeasured.
+The [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) starts in preview. After calibration, **Arm desktop clicks** enables real presses in supported apps. Wait for the teal outline on the intended button. Say **“click that”** with local voice enabled, or spread your thumb and index finger and then pinch. Holding an open palm stops tracking. Looking alone never presses a button.
+
+The prototype uses macOS Accessibility to find English navigation buttons in Safari, Finder and Preview toolbars, plus selected Calculator keys. Web pages and arbitrary on-screen objects are excluded. It uses a separate on-device voice listener without a wake word while armed. Regular hands-free mode must be off. Camera and microphone use are opt-in. Accuracy on real people and actual application behavior remain unverified.
 
 ## How conversations work
 

@@ -69,8 +69,8 @@ public struct WingControl {
     }
 
     public func press(gaze: CGPoint, grid: CGRect, stillAllowed: () -> Bool) -> Bool {
-        guard let current = Self.resolve(gaze: gaze,grid: grid), same(current),
-              current.visible(), stillAllowed() else { return false }
-        return current.button.perform(kAXPressAction)
+        WingSelection.press(resolve: { Self.resolve(gaze: gaze,grid: grid) },
+                            matches: same, visible: { $0.visible() }, allowed: stillAllowed,
+                            perform: { $0.button.perform(kAXPressAction) })
     }
 }

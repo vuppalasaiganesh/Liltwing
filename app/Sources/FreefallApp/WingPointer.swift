@@ -30,6 +30,7 @@ final class WingPointer {
     private var lastFrame = 0.0
     private var lastScan = 0.0
     private var watchdog: Timer?
+    private var activation: NSObjectProtocol?
 
     init(screen: NSScreen, grid: CGRect, allowed: @escaping () -> Bool, end: @escaping () -> Void) {
         self.screen = screen; self.grid = grid; self.allowed = allowed; self.end = end
@@ -68,10 +69,13 @@ final class WingPointer {
         bar.contentView?.addSubview(status); bar.contentView?.addSubview(button)
         bar.orderFrontRegardless()
         lastFrame = now
+        activation = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.clear() }
         watchdog = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if !self.valid || self.now - self.lastFrame > 2 { self.end() }
-            else if self.now - self.lastFrame > 0.5 { self.clear() }
+            if !self.valid || !self.bar.isVisible || self.now - self.lastFrame > 2 { self.end() }
+            else if self.now - self.lastFrame >= 0.5 { self.clear() }
         }
     }
     @objc private func cancel() { end() }
@@ -81,6 +85,8 @@ final class WingPointer {
     }
     func stop() {
         stopped = true
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        activation = nil
         watchdog?.invalidate(); watchdog = nil
         mic.onChunk = nil; mic.stop()
         requestID = nil; recognition?.cancel(); recognition = nil
@@ -103,7 +109,8 @@ final class WingPointer {
             guard let next = WingControl.resolve(gaze: gaze,grid: grid) else { clear(); return }
             if candidate?.same(next) != true { clear(); candidate = next }
             dwell.observe(candidate?.id,now: now)
-            if dwell.ticket != nil {
+            if dwell.ticket == nil { outline.orderOut(nil); pinch = WingPinch() }
+            else {
                 let r = next.frame
                 let frame = CGRect(x:r.minX,y:grid.height-r.maxY,width:r.width,height:r.height).insetBy(dx:-4,dy:-4)
                 guard !bar.frame.intersects(frame) else { clear(); return }
@@ -117,7 +124,7 @@ final class WingPointer {
     }
 
     private func select(_ token: UUID?) {
-        guard valid, now - lastFrame < 0.5, let target = candidate,
+        guard valid, outline.isVisible, bar.isVisible, now - lastFrame < 0.5, let target = candidate,
               dwell.consume(token,now: now) else { return }
         outline.orderOut(nil)
         let pressed = target.press(gaze: point,grid: grid) { self.valid && self.now - self.lastFrame < 0.5 }
@@ -129,7 +136,7 @@ final class WingPointer {
         guard !stopped, requestID == nil, let recognizer else { return }
         let collecting = clips.collecting
         let pcm = clips.push(data)
-        if !collecting && clips.collecting { utterance = dwell.ticket }
+        if !collecting && clips.collecting { utterance = dwell.speechTicket(now: now) }
         guard let pcm, let buffer = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat,
                 frameCapacity: AVAudioFrameCount(pcm.count / 2)), let dst = buffer.int16ChannelData?[0] else { return }
         buffer.frameLength = buffer.frameCapacity

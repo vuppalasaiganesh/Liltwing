@@ -20,11 +20,21 @@ public enum WingSelection {
          "hey lilt wing click that"].contains(LiltwingTurns.words(text))
     }
 
+    /// Re-read the target after confirmation, then check cancellation after
+    /// any potentially slow platform queries. A failed action is never retried.
+    public static func press<T>(resolve: () -> T?, matches: (T) -> Bool,
+                                visible: (T) -> Bool, allowed: () -> Bool,
+                                perform: (T) -> Bool) -> Bool {
+        guard allowed(), let fresh = resolve(), matches(fresh), visible(fresh),
+              allowed() else { return false }
+        return perform(fresh)
+    }
+
     /// Distances in display points. Include blocked controls in ranking so that
     /// looking at one cannot redirect the action to a more distant allowed one.
     public static func nearest(_ frames: [CGRect], to gaze: CGPoint, grid: CGRect) -> Int? {
         guard grid.contains(gaze), grid.width > 0, grid.height > 0 else { return nil }
-        let radius = min(grid.width,grid.height) * 0.16
+        let radius = min(80, min(grid.width,grid.height) * 0.09)
         var best = Double.infinity, second = Double.infinity
         var index: Int?
         for (i,r) in frames.enumerated() where !r.isEmpty {
@@ -44,15 +54,21 @@ public enum WingSelection {
 public struct WingDwell {
     public init() {}
     private var identity: UUID?
-    private var since = 0.0, last = 0.0, cooldown = 0.0
+    private var since = 0.0, last = 0.0, cooldown = 0.0, issued = 0.0
     public private(set) var ticket: UUID?
     public mutating func observe(_ id: UUID?, now: Double) {
-        if id == nil || id != identity || now - last > 0.65 || now < cooldown {
+        if id == nil || id != identity || now < last || now - last >= 0.5 || now < cooldown {
             ticket = nil
             identity = id
             since = now
-        } else if now - since >= 0.55 && ticket == nil { ticket = UUID() }
+        } else if now - since >= 0.55 && ticket == nil { ticket = UUID(); issued = now }
         last = now
+    }
+    /// The level detector waits for three 40 ms chunks. Require the same
+    /// highlight to have been present before the first chunk arrived.
+    public func speechTicket(now: Double) -> UUID? {
+        guard now - issued >= 0.16, now >= last, now - last < 0.5 else { return nil }
+        return ticket
     }
     public mutating func consume(_ token: UUID?, now: Double) -> Bool {
         guard let token, ticket == token, now >= last, now - last < 0.5 else { return false }

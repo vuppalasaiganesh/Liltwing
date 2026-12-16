@@ -45,20 +45,8 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             prompt = "Connect in Background and Screen mode with confirmations, Accessibility and one display."
             return
         }
-        if voice {
-            if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
-                prompt = "Allow Speech, then arm again."
-                SFSpeechRecognizer.requestAuthorization { _ in }
-                return
-            }
-            if MicStreamer.permission == .notDetermined {
-                prompt = "Allow microphone, then arm again."
-                AVCaptureDevice.requestAccess(for: .audio) { _ in }
-                return
-            }
-            guard MicStreamer.permission == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized else {
-                prompt = "Voice permissions missing. Uncheck voice for pinch only."; return
-            }
+        if voice && (MicStreamer.permission != .authorized || SFSpeechRecognizer.authorizationStatus() != .authorized) {
+            stop("Voice permission changed. Camera off."); return
         }
         let owner = state?.session
         let input = WingPointer(screen: screen, grid: screen.frame,
@@ -94,6 +82,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) { if active && pointer == nil { stop() } }
     func stop(_ reason: String = "Camera off") {
         pointer?.stop(); pointer = nil
+        voice = false
         sessionID = UUID()
         camera?.stop()
         camera = nil
@@ -108,6 +97,21 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
             prompt = "Camera test requires the bundled client."; return
         }
+        if voice {
+            if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+                prompt = "Allow Speech, then start again."
+                SFSpeechRecognizer.requestAuthorization { _ in }
+                return
+            }
+            if MicStreamer.permission == .notDetermined {
+                prompt = "Allow microphone, then start again."
+                AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                return
+            }
+            guard MicStreamer.permission == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized else {
+                prompt = "Voice permissions missing. Uncheck voice for pinch only."; return
+            }
+        }
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
                 prompt = "Allow camera access, then choose Start again."
@@ -115,7 +119,9 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             } else { prompt = "Camera permission unavailable. Check Privacy & Security." }
             return
         }
+        let requestedVoice = voice
         stop()
+        voice = requestedVoice
         active = true
         tested = 0; hits = 0; rejected = 0; score = ""
         target = 0
@@ -156,7 +162,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     self.target = nil
                     score = "Fresh samples • \(hits)/9 regions correct • \(rejected) uncertain"
                     if hits < 7 { stop("Low accuracy. Adjust lighting and try again."); return }
-                    prompt = "Preview only. Arm to press outlined controls by pinch or voice. Palm stops."
+                    prompt = "Preview only. Arming enables real presses. Hold a palm to stop."
                 }
             } else {
                 guard let sample else { stop("Eyes not visible. Face the camera and try again."); return }
@@ -173,7 +179,8 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             }
             return
         }
-        if let pointer, let window, let screen = window.screen ?? NSScreen.screens.first {
+        if let pointer {
+            guard let window, let screen = NSScreen.screens.first else { close(); return }
             if palm.update(spread: ratio, extensions: extensions) { close(); return }
             guard let eyes, t - captured < 0.45 else {
                 samples = []; pointer.update(nil, ratio: nil, captured: captured); return
@@ -214,8 +221,10 @@ private struct WingGrid: View {
                     Text(lab.score.isEmpty ? "Local preview • No clicks until armed" : lab.score)
                 }
                 Spacer()
+                if !lab.active {
+                    Toggle("Local voice for clicks", isOn: $lab.voice).fixedSize()
+                }
                 if lab.calibrated {
-                    Toggle("Local voice", isOn: $lab.voice).fixedSize()
                     Button("Arm desktop clicks") { lab.arm() }
                 }
                 if lab.active { Button("Stop camera") { lab.stop() } }

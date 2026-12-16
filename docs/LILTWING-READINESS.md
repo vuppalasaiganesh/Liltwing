@@ -75,12 +75,36 @@ Generate a blank scorecard with `python3 scripts/liltwing_compare.py --template 
 
 ## Local gaze lab
 
-This is an optional foreground calibration experiment. The native client can be compiled and signature-checked without granting camera permission. After approval for a future device test, stop other voice sessions, open Settings → Voice → Open gaze lab, then choose Start camera test. After the first permission prompt, choose Start again. The preview requires a camera that macOS exposes as a built-in wide-angle device.
+### Future device test
 
-Follow the yellow dot with your eyes while keeping your head steady. The first nine targets fit the mapping. A second pass visits the same positions in a different order with fresh samples. The score counts uncertain readings as misses. Fewer than seven hits stops the preview. This provisional threshold needs real data. The second pass is a short repeatability check at known positions, so it cannot establish precision at arbitrary pixels.
+1. Use one display, a supported built-in camera and a disposable session. Connect Liltwing in Background mode with Screen capture scope, confirmations and Accessibility enabled. Stop regular hands-free, Live and push-to-talk. Start with Calculator open.
+2. In Settings → Voice → Open gaze lab, optionally check **Local voice for clicks** before choosing **Start camera test**. Respond to permission prompts and choose Start again as needed. Voice requires microphone permission and on-device English recognition. Pinch works independently.
+3. Follow the nine dots with a steady head. A second pass visits the same positions in a different order with fresh samples. Uncertain readings count as misses. Fewer than seven hits stops the preview. This is a provisional repeatability check at known positions. It cannot establish arbitrary pixel precision.
+4. In preview, pinch to mark a tile and hold a palm to clear. **Arm desktop clicks** hides the grid and enables real presses until stopped. Bring the test app to the foreground. Look at a supported button until a teal outline appears. Check the target in the floating bar. If it is wrong, look away.
+5. Keep looking and say “click that”, “click it” or “select that” with local voice enabled. Alternatively, spread thumb and index finger after the outline appears, then pinch for three samples. No wake word is needed while armed. Nearby speech can trigger a press. A reported press request does not verify that the target app acted on it.
+6. Stop with the floating Stop button, hold an open palm for eight samples, or say “stop tracking” with voice enabled. The three-minute limit includes calibration. During preview, focus loss also ends capture. While armed, switching apps invalidates the highlight and a new target must stabilize.
 
-Apple Vision estimates face, pupil and hand landmarks locally. Liltwing fits a two-axis map of pupil displacement relative to the eye contours. It rejects ambiguous boundaries, large head movements and unreliable fits. The camera pipeline discards late frames and limits analysis to roughly eight samples per second. It retains geometry in memory during testing. There is no recording, network upload, desktop action or identity matching in this module. Losing window focus, sleep, closing the lab, Stop or a three-minute timer ends capture.
+### Scope and safeguards
 
-Once calibrated, look at one tile until highlighted. Separate thumb and index finger, then pinch for three samples to mark it. Hold four extended fingers with thumb spread for eight samples to clear. These rules use visible hand geometry and may mistake other movements for a gesture. Tracking covers eye direction and two hand signs only.
+Apple Vision estimates eye and hand landmarks locally. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The gaze module uses Accessibility geometry and labels, with no screen image or camera recording, remote inference or identity matching. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
 
-Before enabling any real control, run multiple sessions on different days with varied lighting, head poses, glasses and off-center targets. Record incorrect and uncertain regions separately, incorrect selections per idle hour, missed gestures, latency and memory. Include tests with another person entering frame. Compare actual task completion against a live alternative separately. Synthetic geometry tests cannot measure camera accuracy.
+| Foreground app | Eligible native buttons |
+| --- | --- |
+| Safari, Finder, Preview | English toolbar labels for back, forward, new tab, search, sidebar, zoom and page navigation where exposed |
+| Calculator | Single digits, decimal point and basic arithmetic where exposed |
+
+The client ranks nearby controls, including disallowed ones, then rejects unclear matches. A gap under 14 points between the two nearest distances blocks selection. The maximum distance to a control is 9% of the shorter display dimension, capped at 80 points. A stable match for at least 550 ms creates a single-use highlight. Speech must start with a valid highlight. A lost or changed target invalidates pending confirmation. The client checks the foreground process, focused window, element identity, label, geometry and center hit before requesting AXPress. There is no coordinate fallback, retry or general-purpose planner in this path. A failed press also consumes the highlight.
+
+### Verification boundary
+
+Run `scripts/liltwing-check.sh` for the deterministic voice, gaze, gesture and selection checks plus native compilation. The tests simulate gaze, candidate geometry, competing input order, delayed speech, tracking loss, blocked labels, ambiguous targets and focus changes. The synthetic command counts are not user accuracy measurements.
+
+Before release, measure missed and incorrect selections, accidental presses per idle hour, latency and memory under different lighting, head poses, glasses and off-center targets. Test real Accessibility trees, covered buttons, sleep, display changes, nearby voices, multiple people, loss of input permissions and user stop. Verify the actual app effect after each press. Run the paired comparison separately.
+
+### Integration run · 16 December 2026
+
+- Native compilation, temporary client bundle identity and signature verification passed. The client was neither installed nor launched interactively.
+- 16 offline checks and 30 transcript replays passed. Synthetic gaze, pinch, palm and selection checks passed. A mock action verified that missing, moved or covered targets and cancellation during revalidation block a press. A failed press was attempted once.
+- Swift suites passed 452 tests and skipped three opt-in integrations.
+- Python passed 2,790 tests and skipped 36. One asyncio transport cleanup warning appeared during the full run. All 37 tests in the reported file passed on a focused rerun with that warning treated as an error. The original warning's cause remains unresolved.
+- No live camera, microphone, desktop button or Skydive trial was performed.
