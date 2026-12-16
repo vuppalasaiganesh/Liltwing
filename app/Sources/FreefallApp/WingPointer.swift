@@ -30,6 +30,7 @@ final class WingPointer {
                                   backing: .buffered, defer: false)
     private let bar = NSPanel(contentRect: .zero, styleMask: [.borderless,.nonactivatingPanel],
                               backing: .buffered, defer: false)
+    private let hitMark = NSView(frame:CGRect(x:0,y:0,width:7,height:7))
     private let status = NSTextField(labelWithString: "")
     private let allowed: () -> Bool
     private let end: () -> Void
@@ -69,6 +70,12 @@ final class WingPointer {
         outline.contentView?.layer?.borderColor = NSColor.systemTeal.cgColor
         outline.contentView?.layer?.borderWidth = 3
         outline.contentView?.layer?.cornerRadius = 7
+        hitMark.wantsLayer = true
+        hitMark.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        hitMark.layer?.cornerRadius = 3.5
+        hitMark.layer?.borderColor = NSColor.white.cgColor
+        hitMark.layer?.borderWidth = 1
+        outline.contentView?.addSubview(hitMark)
         let frame = screen.visibleFrame
         bar.setFrame(CGRect(x: frame.midX-215,y: frame.minY+8,width: 430,height: 40), display: true)
         status.frame = CGRect(x: 12,y: 10,width: 328,height: 20)
@@ -126,14 +133,36 @@ final class WingPointer {
         }
     }
 
+    private func followPixels(_ hit: WingVisualTarget, gaze: CGPoint) {
+        guard scan == nil, now - lastVisual >= 0.24 else { return }
+        lastVisual = now
+        let grid = grid
+        let overlay = outline.isVisible ? CGWindowID(outline.windowNumber) : nil
+        scan = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            let moved = await hit.tracked(gaze:gaze,grid:grid,ignoring:overlay)
+            guard let self, !Task.isCancelled else { return }
+            self.scan = nil
+            guard let moved, self.valid, self.pixel?.id == hit.id,
+                  self.now - self.lastFrame < 0.45,
+                  moved.visual.frame.insetBy(dx:-3,dy:-3).contains(self.point) else {
+                self.clear()
+                return
+            }
+            self.pixel = moved
+            self.foundAt = self.now
+        }
+    }
+
     private func pressPixels(_ hit: WingVisualTarget) {
+        scan?.cancel()
         verifying = true
         status.stringValue = "Rechecking visual target…"
         scan = Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return }
-            let posted = await hit.press(gaze:self.point) {
+            let posted = await hit.press(gaze:self.point,grid:self.grid) { frame in
                 !Task.isCancelled && self.valid && self.pixel?.id == hit.id &&
-                self.now - self.lastFrame < 0.45 && hit.visual.frame.contains(self.point)
+                self.now - self.lastFrame < 0.45 && frame.contains(self.point)
             }
             guard !Task.isCancelled else { return }
             self.scan = nil
@@ -148,17 +177,20 @@ final class WingPointer {
         lastFrame = captured
         guard let gaze, now - captured < 0.45 else { clear(); return }
         point = gaze
-        if let pixel, !pixel.visual.frame.insetBy(dx:-3,dy:-3).contains(gaze) || now - foundAt > 10 {
+        if let pixel, !pixel.visual.frame.insetBy(dx:-3,dy:-3).contains(gaze) || now - foundAt >= 0.85 {
             clear(); return
         }
         if verifying { return }
         if now - lastScan >= 0.20 {
             lastScan = now
             if let next = WingControl.resolve(gaze: gaze,grid: grid) {
-                if candidate?.same(next) != true { clear(); candidate = next }
+                if let previous = candidate, let moved = next.continuing(previous) {
+                    candidate = moved
+                } else { clear(); candidate = next }
             } else {
                 if candidate != nil { clear() }
-                guard pixel != nil else { lookForPixels(at:gaze); return }
+                guard let pixel else { lookForPixels(at:gaze); return }
+                followPixels(pixel,gaze:gaze)
             }
             guard let r = candidate?.frame ?? pixel?.visual.frame,
                   let name = candidate?.name ?? pixel?.visual.label else { clear(); return }
@@ -169,6 +201,10 @@ final class WingPointer {
                 let frame = CGRect(x:r.minX,y:grid.height-r.maxY,width:r.width,height:r.height).insetBy(dx:-4,dy:-4)
                 guard !bar.frame.intersects(frame) else { clear(); return }
                 outline.setFrame(frame, display: true)
+                hitMark.isHidden = pixel == nil
+                if let hit = pixel?.visual.point {
+                    hitMark.setFrameOrigin(CGPoint(x:hit.x-frame.minX-3.5,y:grid.height-hit.y-frame.minY-3.5))
+                }
                 outline.orderFrontRegardless()
                 let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
                 let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")

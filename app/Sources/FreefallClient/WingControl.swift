@@ -3,7 +3,7 @@ import FreefallCore
 
 /// Bound to the front window and a specific AX element, never a coordinate click.
 public struct WingControl {
-    public let id = UUID()
+    public private(set) var id = UUID()
     public let frame: CGRect
     public let name: String
     private let window, button: AXNode
@@ -16,8 +16,15 @@ public struct WingControl {
     }
     private let pid: pid_t
 
+    public func continuing(_ previous: WingControl) -> WingControl? {
+        guard previous.same(self) else { return nil }
+        var copy = self
+        copy.id = previous.id
+        return copy
+    }
+
     public func same(_ other: WingControl) -> Bool {
-        match == other.match && sameDocument(other) && pid == other.pid && frame == other.frame && name == other.name &&
+        match == other.match && sameDocument(other) && pid == other.pid && WingMotion.follows(frame,other.frame) && name == other.name &&
         CFEqual(window.element,other.window.element) && CFEqual(button.element,other.button.element)
     }
 

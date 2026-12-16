@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Liltwing · Motion and icon test</title>
+<style>
+body { max-width: 920px; margin: 4vh auto; padding: 0 20px; font: 17px system-ui; color: #12343a; background: #edf6f7 }
+canvas { display:block; width:100%; background:white; border-radius:16px; margin:20px 0 }
+output { font-weight:600 }
+select { padding:6px; font:inherit }
+</style>
+<h1>Look at a moving symbol</h1>
+<p>Only the colored strokes count as hits. The hole in the ring and the notch in the chevron count as misses.</p>
+<label>Motion <select>
+<option value="0">Still</option>
+<option value="8" selected>Slow</option>
+<option value="24">Moderate</option>
+<option value="220">Fast</option>
+<option value="swap">Color changes</option>
+<option value="jump">Jumps</option>
+</select></label>
+<canvas width="900" height="400" aria-label="Pixel-only symbols"></canvas>
+<output>No attempts yet</output>
+<script>
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const mode = document.querySelector('select')
+const symbols = ['Ring','Chevron','Arrow']
+let attempts = 0, hits = 0
+function draw(t) {
+  const speed = mode.value
+  const travel = speed==='jump' ? 70*(Math.floor(t/900)%2) :
+    speed==='swap' ? 0 : Math.round(60*Math.sin(t*Number(speed)/60000))
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0,0,900,400)
+  ctx.fillStyle = speed==='swap' && Math.floor(t/900)%2 ? '#923054' : '#164450'
+  ctx.save()
+  ctx.translate(160+travel,200)
+  ctx.beginPath()
+  ctx.arc(0,0,42,0,2*Math.PI)
+  ctx.moveTo(22,0)
+  ctx.arc(0,0,22,0,2*Math.PI)
+  ctx.fill('evenodd')
+  function polygon(points) {
+    ctx.beginPath()
+    for (const [x,y] of points) ctx.lineTo(x,y)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.translate(290,0)
+  polygon([[-40,-36],[-16,-36],[30,0],[-16,36],[-40,36],[6,0]])
+  ctx.translate(290,0)
+  polygon([[-44,12],[4,12],[4,36],[44,0],[4,-36],[4,-12],[-44,-12]])
+  ctx.restore()
+  requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+canvas.addEventListener('click',e=>{
+  const x = Math.floor(e.offsetX*canvas.width/canvas.clientWidth)
+  const y = Math.floor(e.offsetY*canvas.height/canvas.clientHeight)
+  const ok = ctx.getImageData(x,y,1,1).data[0] < 200
+  attempts++
+  if(ok) hits++
+  document.querySelector('output').textContent =
+    hits+' hits in '+attempts+' attempts · '+(ok ? symbols[Math.floor(x/300)] : 'Miss')
+})
+</script>
+</html>

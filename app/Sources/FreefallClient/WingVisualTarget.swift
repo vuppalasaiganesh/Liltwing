@@ -5,11 +5,10 @@ import ScreenCaptureKit
 /// A visual candidate exists only inside one foreground window. ScreenCaptureKit
 /// excludes other apps and Liltwing's outline. The window stack is checked separately.
 public struct WingVisualTarget {
-    public let id = UUID()
+    public private(set) var id = UUID()
     public let visual: WingVisual
     private let surface: Surface
-    private let crop: CGRect
-    private let anchor: CGPoint
+    private let sampled: Double
     // Vision performs synchronous work. Never overlap cold starts or run them
     // on the main thread, even when the user looks away and cancels a scan.
     private actor Reader {
@@ -100,36 +99,47 @@ public struct WingVisualTarget {
         } catch { return nil }
     }
 
-    @MainActor public static func find(gaze: CGPoint, grid: CGRect) async -> Self? {
-        guard let source = inspect(gaze,ignoring:nil) else { return nil }
+    @MainActor public static func find(gaze: CGPoint, grid: CGRect, ignoring: CGWindowID? = nil) async -> Self? {
+        let began = ProcessInfo.processInfo.systemUptime
+        guard let source = inspect(gaze,ignoring:ignoring) else { return nil }
         let crop = CGRect(x:gaze.x.rounded()-200,y:gaze.y.rounded()-100,width:400,height:200)
             .intersection(grid).intersection(source.frame)
         guard crop.width >= 48, crop.height >= 32,
               let result = await capture(source,crop:crop,gaze:gaze), !Task.isCancelled else { return nil }
-        let hit = Self(visual:result,surface:source,crop:crop,anchor:gaze)
-        return hit.current(gaze:gaze,ignoring:nil) ? hit : nil
+        let hit = Self(visual:result,surface:source,sampled:began)
+        return hit.current(gaze:gaze,ignoring:ignoring) ? hit : nil
+    }
+
+    @MainActor public func tracked(gaze: CGPoint, grid: CGRect, ignoring: CGWindowID?) async -> Self? {
+        guard var next = await Self.find(gaze:gaze,grid:grid,ignoring:ignoring),
+              next.surface == surface, next.visual.follows(visual),
+              next.sampled - sampled < 1, ProcessInfo.processInfo.systemUptime - next.sampled < 0.5 else { return nil }
+        next.id = id
+        return next
     }
 
     @MainActor public func current(gaze: CGPoint, ignoring: CGWindowID?) -> Bool {
-        let center = CGPoint(x:visual.frame.midX,y:visual.frame.midY)
+        let center = visual.point
         return visual.frame.insetBy(dx:-3,dy:-3).contains(gaze) &&
             Self.inspect(gaze,ignoring:ignoring) == surface && Self.inspect(center,ignoring:ignoring) == surface
     }
 
-    @MainActor public func press(gaze: CGPoint, allowed: () -> Bool) async -> Bool {
-        guard allowed(), current(gaze:gaze,ignoring:nil), CGEventPoster.canPost else { return false }
-        let began = ProcessInfo.processInfo.systemUptime
-        let fresh = await Self.capture(surface,crop:crop,gaze:anchor)
-        guard !Task.isCancelled, fresh == visual, current(gaze:gaze,ignoring:nil),
-              ProcessInfo.processInfo.systemUptime - began < 0.8, allowed() else { return false }
-        return Self.post(visual.frame,pid:surface.pid,poster:CGEventPoster())
+    @MainActor public func press(gaze: CGPoint, grid: CGRect, allowed: (CGRect) -> Bool) async -> Bool {
+        guard allowed(visual.frame), CGEventPoster.canPost,
+              let fresh = await tracked(gaze:gaze,grid:grid,ignoring:nil),
+              !Task.isCancelled, fresh.current(gaze:gaze,ignoring:nil), allowed(fresh.visual.frame),
+              WingMotion.canPost(from:visual.frame,to:fresh.visual.frame,elapsed:fresh.sampled-sampled,
+                                 latency:ProcessInfo.processInfo.systemUptime-fresh.sampled,
+                                 clearance:fresh.visual.clearance) else { return false }
+        return Self.post(fresh.visual.frame,point:fresh.visual.point,pid:surface.pid,poster:CGEventPoster())
     }
 
-    static func post(_ frame: CGRect, pid: pid_t, poster: EventPoster) -> Bool {
-        guard pid > 0, !frame.isEmpty else { return false }
+    static func post(_ frame: CGRect, point: CGPoint? = nil, pid: pid_t, poster: EventPoster) -> Bool {
+        let p = point ?? CGPoint(x:frame.midX,y:frame.midY)
+        guard pid > 0, !frame.isEmpty, frame.contains(p) else { return false }
         do {
-            try poster.post(OSEvent(.mouseDown,x:frame.midX,y:frame.midY),to:.process(pid))
-            try poster.post(OSEvent(.mouseUp,x:frame.midX,y:frame.midY),to:.process(pid))
+            try poster.post(OSEvent(.mouseDown,x:p.x,y:p.y),to:.process(pid))
+            try poster.post(OSEvent(.mouseUp,x:p.x,y:p.y),to:.process(pid))
             return true
         } catch { return false }
     }

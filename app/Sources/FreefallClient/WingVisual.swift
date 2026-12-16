@@ -8,7 +8,16 @@ import Vision
 public struct WingVisual: Equatable {
     public let frame: CGRect
     public let label: String
+    public let point: CGPoint
+    let clearance: Double
     private let signature: Data
+
+    func follows(_ previous: Self) -> Bool {
+        label == previous.label && signature == previous.signature &&
+        WingMotion.follows(previous.frame,frame) &&
+        point.x - frame.minX == previous.point.x - previous.frame.minX &&
+        point.y - frame.minY == previous.point.y - previous.frame.minY
+    }
 
     struct Label {
         var text: String
@@ -65,7 +74,28 @@ public struct WingVisual: Equatable {
                          frame:convert(line.boundingBox,in:crop))
         }
         let shapes = rects.map { convert($0.boundingBox,in:crop) }
-        guard let (frame,name) = choose(gaze,crop:crop,labels:labels,shapes:shapes) else { return nil }
+        let frame: CGRect, name: String, point: CGPoint, clearance: Double
+        // Vision can fit several rectangles to the empty center of a ring.
+        // Prefer a single connected non-solid mask when it contains all such
+        // detections or a single concentric outer fit. Never bypass OCR labels.
+        let boxes = shapes.filter { $0.contains(gaze) }
+        if let glyph = WingGlyph.detect(image,crop:crop,gaze:gaze),
+           (glyph.fill < 0.88 || boxes.isEmpty),
+           boxes.allSatisfy({ box in
+               let r = glyph.frame
+               return r.insetBy(dx:-2,dy:-2).contains(box) ||
+                   (boxes.count == 1 && box.contains(r) && box.width <= r.width*1.45 &&
+                    box.height <= r.height*1.45 && hypot(box.midX-r.midX,box.midY-r.midY) <= 3)
+           }),
+           !labels.contains(where: { $0.frame.intersects(glyph.frame.insetBy(dx:-5,dy:-5)) }) {
+            frame = glyph.frame; name = "Unlabelled icon"
+            point = glyph.point; clearance = Double(glyph.clearance)
+        } else {
+            guard let (r, text) = choose(gaze,crop:crop,labels:labels,shapes:shapes) else { return nil }
+            frame = r; name = text
+            point = CGPoint(x:r.midX,y:r.midY)
+            clearance = min(r.width,r.height)/2
+        }
         // Fingerprint exact pixels around the selected object, including nearby context.
         let region = frame.insetBy(dx:-6,dy:-6).intersection(crop)
         let sx = Double(image.width)/crop.width, sy = Double(image.height)/crop.height
@@ -77,6 +107,6 @@ public struct WingVisual: Equatable {
                    bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),let bytes = ctx.data else { return nil }
         ctx.draw(detail,in:CGRect(x:0,y:0,width:detail.width,height:detail.height))
         let hash = SHA256.hash(data:Data(bytes:bytes,count:ctx.bytesPerRow*ctx.height))
-        return Self(frame:frame,label:name,signature:Data(hash))
+        return Self(frame:frame,label:name,point:point,clearance:clearance,signature:Data(hash))
     }
 }
