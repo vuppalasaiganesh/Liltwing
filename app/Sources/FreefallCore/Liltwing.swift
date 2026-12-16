@@ -99,7 +99,8 @@ public struct LiltwingClips {
     public var collecting: Bool { !chunks.isEmpty }
     private var dropping = false
     private var recent: [Double] = []
-    public init() {}
+    private let silence: Int
+    public init(shortCommands: Bool = false) { silence = shortCommands ? 11 : 18 }
     public mutating func push(_ data: Data) -> Data? {
         guard data.count == 1920 else { return nil }
         let rms = data.withUnsafeBytes { raw -> Double in
@@ -119,7 +120,7 @@ public struct LiltwingClips {
         let speech = rms > max(150, noise * 2.2)
         quiet = speech ? 0 : quiet + 1
         if dropping {
-            if quiet >= 18 { self = Self() }
+            if quiet >= silence { self = Self(shortCommands:silence == 11) }
             return nil
         }
         if chunks.isEmpty {
@@ -132,7 +133,7 @@ public struct LiltwingClips {
         }
         chunks.append(data)
         if chunks.count > 375 { chunks = []; dropping = true; return nil }
-        guard quiet >= 18 else { return nil }
+        guard quiet >= silence else { return nil }
         let result = chunks.reduce(into: Data()) { $0.append($1) }
         chunks = []
         return result

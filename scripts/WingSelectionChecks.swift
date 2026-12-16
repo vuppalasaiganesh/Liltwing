@@ -3,6 +3,24 @@ import CoreGraphics
 
 @main enum SelectionChecks {
     static func main() {
+        if let file = CommandLine.arguments.dropFirst().first {
+            let data = try! Data(contentsOf:URL(fileURLWithPath:file))
+            var speech = WingCommandBuffer()
+            let first = UUID(), second = UUID()
+            var busy = false
+            for i in stride(from:0,through:data.count-1920,by:1920) {
+                let t = Double(i)/48000
+                speech.append(data.subdata(in:i..<(i+1920)),now:t,ticket:{ busy ? second : first })
+                if !busy, let clip = speech.next(now:t) {
+                    precondition(clip.token == first)
+                    busy = true
+                }
+            }
+            let finish = Double(data.count)/48000
+            precondition(busy && speech.next(now:finish)?.token == second)
+            precondition(speech.next(now:finish) == nil)
+            print("Both synthesized clips reached the command queue with their original target IDs")
+        }
         let grid = CGRect(x: 0,y: 0,width: 1200,height: 900)
         let first = CGRect(x: 480,y: 420,width: 60,height: 60)
         let second = first.offsetBy(dx: 100,dy: 0)
@@ -96,6 +114,21 @@ import CoreGraphics
             precondition(result == (situation == .valid))
             precondition(attempts == ([.valid, .failed].contains(situation) ? 1 : 0))
         }
+        // A second utterance arrives while the first request is outstanding.
+        var buffer = WingCommandBuffer()
+        func phrase(_ token: UUID, _ time: Double) {
+            for _ in 0..<8 { buffer.append(Data(repeating:10,count:1920),now:time,ticket:{token}) }
+            for _ in 0..<11 { buffer.append(Data(repeating:0,count:1920),now:time,ticket:{UUID()}) }
+        }
+        let secondToken = UUID()
+        phrase(id,1); phrase(secondToken,2)
+        precondition(buffer.next(now:2.1)?.token == id)
+        precondition(buffer.next(now:2.2)?.token == secondToken)
+        precondition(buffer.next(now:2.3) == nil)
+        phrase(id,3)
+        precondition(buffer.next(now:5.1) == nil)
+        phrase(id,6); phrase(secondToken,7); phrase(id,7.9)
+        precondition(buffer.next(now:8)?.token == secondToken)
         var clips = LiltwingClips()
         for _ in 0..<4 { _ = clips.push(Data(repeating:10,count:1920)) }
         precondition(clips.collecting)

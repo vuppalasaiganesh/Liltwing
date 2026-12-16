@@ -244,10 +244,10 @@ final class WingPointer {
 /// The trial and desktop paths must use the same local speech pipeline.
 final class WingCommands {
     private let mic = MicStreamer()
-    private var clips = LiltwingClips()
+    private var clips = WingCommandBuffer()
     private var recognition: SFSpeechRecognitionTask?
     private var recognizer: SFSpeechRecognizer?
-    private var utterance: UUID?
+    private var generation = UUID()
     private var requestID: UUID?
     private var ticket: (() -> UUID?)?
     private var click: ((UUID?) -> Void)?
@@ -263,7 +263,21 @@ final class WingCommands {
               local.supportsOnDeviceRecognition, local.isAvailable else { throw CocoaError(.featureUnsupported) }
         recognizer = local
         mic.deviceID = device
-        mic.onChunk = { [weak self] data in DispatchQueue.main.async { self?.audio(data) } }
+        let generation = UUID()
+        self.generation = generation
+        mic.onChunk = { [weak self] data in
+            let captured = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async {
+                guard let self, self.generation == generation, self.mic.running else { return }
+                if ProcessInfo.processInfo.systemUptime-captured > 0.25 {
+                    self.clips = WingCommandBuffer()
+                    return
+                }
+                let ticket = self.ticket
+                self.clips.append(data,now:captured,ticket:{ ticket?() })
+                self.drain()
+            }
+        }
         try mic.start()
     }
     func stop() {
@@ -273,35 +287,36 @@ final class WingCommands {
         requestID = nil
         recognition?.cancel()
         recognition = nil
-        clips = LiltwingClips()
-        utterance = nil
+        clips = WingCommandBuffer()
+        generation = UUID()
         ticket = nil
         click = nil
         end = nil
     }
 
-    private func audio(_ data: Data) {
-        guard mic.running, requestID == nil, let recognizer else { return }
-        let collecting = clips.collecting
-        let pcm = clips.push(data)
-        if !collecting && clips.collecting { utterance = ticket?() }
-        guard let pcm, let buffer = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat,
+    private func drain() {
+        guard mic.running, requestID == nil, let recognizer, recognizer.isAvailable,
+              let clip = clips.next(now:ProcessInfo.processInfo.systemUptime) else { return }
+        let pcm = clip.pcm
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat,
                 frameCapacity: AVAudioFrameCount(pcm.count / 2)), let dst = buffer.int16ChannelData?[0] else { return }
         buffer.frameLength = buffer.frameCapacity
         pcm.copyBytes(to: UnsafeMutableRawBufferPointer(start: dst, count: pcm.count))
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.requiresOnDeviceRecognition = true
         req.shouldReportPartialResults = false
-        req.contextualStrings = ["click that","select that","stop"]
-        let token = utterance, id = UUID()
+        req.contextualStrings = ["click that","click it","select that","stop","stop tracking"]
+        req.taskHint = .confirmation
+        let token = clip.token, finished = clip.finished, id = UUID()
         requestID = id
         recognition = recognizer.recognitionTask(with: req) { [weak self] result,error in
             guard result?.isFinal == true || error != nil else { return }
             DispatchQueue.main.async {
                 guard let self, self.requestID == id else { return }
                 self.requestID = nil; self.recognition = nil
+                defer { self.drain() }
                 guard error == nil, let text = result?.bestTranscription.formattedString else { return }
-                if WingSelection.voice(text) { self.click?(token) }
+                if WingSelection.voice(text), ProcessInfo.processInfo.systemUptime-finished < 4 { self.click?(token) }
                 else if ["stop","stop tracking","go to sleep","liltwing stop"].contains(LiltwingTurns.words(text)) {
                     self.end?()
                 }
@@ -311,6 +326,7 @@ final class WingCommands {
         DispatchQueue.main.asyncAfter(deadline:.now()+4) { [weak self] in
             guard let self, self.requestID == id else { return }
             self.requestID = nil; self.recognition?.cancel(); self.recognition = nil
+            self.drain()
         }
     }
 }

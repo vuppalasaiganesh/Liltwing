@@ -187,3 +187,34 @@ public struct WingIntent {
     }
     public func waiting(_ ticket: UUID, now: Double) -> Bool { pending == ticket && now < deadline }
 }
+
+/// Keep listening while Apple Speech finalizes the previous short command.
+/// Each clip retains its original highlight. Never rebind it to a new target.
+public struct WingCommandBuffer {
+    public struct Clip {
+        public let pcm: Data
+        public let token: UUID?
+        public let finished: Double
+    }
+    private var clips = LiltwingClips(shortCommands:true)
+    private var token: UUID?
+    private var queued: [Clip] = []
+    public init() {}
+    public mutating func append(_ data: Data, now: Double, ticket: () -> UUID?) {
+        let wasCollecting = clips.collecting
+        let pcm = clips.push(data)
+        if !wasCollecting && clips.collecting { token = ticket() }
+        guard let pcm else { return }
+        defer { token = nil }
+        guard pcm.count <= 4*48000 else { return }
+        if queued.count >= 2 { queued.removeFirst() }
+        queued.append(Clip(pcm:pcm,token:token,finished:now))
+    }
+    public mutating func next(now: Double) -> Clip? {
+        while !queued.isEmpty {
+            let clip = queued.removeFirst()
+            if (0...2).contains(now-clip.finished) { return clip }
+        }
+        return nil
+    }
+}

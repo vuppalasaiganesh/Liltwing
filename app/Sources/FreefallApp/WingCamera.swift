@@ -1,11 +1,13 @@
 import AVFoundation
 import Vision
+import CoreImage
 import FreefallCore
 
 /// Single serial pipeline. Only geometry crosses to the preview.
 final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "dev.liltwing.vision", qos: .userInitiated)
     private let session = AVCaptureSession()
+    private var models: WingLandmarks?
     private var last = 0.0
     private let result: (WingEyes?, Double?, [Double], String?, Double) -> Void
     init(result: @escaping (WingEyes?, Double?, [Double], String?, Double) -> Void) { self.result = result }
@@ -22,17 +24,30 @@ final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             output.setSampleBufferDelegate(self, queue: queue)
             guard session.canAddOutput(output) else { result(nil, nil, [], "Video capture unavailable.",0); return }
             session.addOutput(output)
+            if WingLandmarks.bundled {
+                guard let models = WingLandmarks() else {
+                    result(nil,nil,[],"Could not start the landmark models.",0); return
+                }
+                self.models = models
+            }
             session.startRunning()
             if !session.isRunning { result(nil, nil, [], "Camera failed to start.",0) }
         }
     }
-    func stop() { queue.async { [self] in session.stopRunning() } }
+    func stop() { queue.async { [self] in session.stopRunning(); models = nil } }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         let now = ProcessInfo.processInfo.systemUptime
         guard now - last >= 0.12, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
         last = now
+        if let models {
+            guard let m = models.measure(CIImage(cvPixelBuffer:image)) else {
+                result(nil,nil,[],"Landmark worker stopped. Start again.",now); return
+            }
+            result(m.eyes,m.ratio,m.extensions,nil,now)
+            return
+        }
         let face = VNDetectFaceLandmarksRequest()
         let hands = VNDetectHumanHandPoseRequest()
         hands.maximumHandCount = 2

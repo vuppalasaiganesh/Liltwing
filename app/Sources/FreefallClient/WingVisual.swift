@@ -86,7 +86,13 @@ public struct WingVisual: Equatable {
         rectangles.quadratureTolerance = 8
         rectangles.maximumObservations = 16
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-        do { try handler.perform([text,rectangles]) } catch { return nil }
+        do { try handler.perform([text,rectangles]) } catch {
+            #if DEBUG
+            let failure = error as NSError
+            print("Vision request failed",failure.domain,failure.code)
+            #endif
+            return nil
+        }
         guard let lines = text.results, let rects = rectangles.results else { return nil }
         let labels = lines.map { line -> Label in
             let best = line.topCandidates(1).first

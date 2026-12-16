@@ -86,7 +86,7 @@ Generate a blank scorecard with `python3 scripts/liltwing_compare.py --template 
 
 ### Scope and safeguards
 
-Apple Vision estimates eye and hand landmarks locally. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The default gaze path uses Accessibility geometry and labels. Optional visual selection examines a small screen crop. Neither mode records camera footage, identifies the speaker or sends gaze images to a remote model. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
+Apple Silicon bundles estimate eye and hand landmarks locally with MediaPipe. Builds without the model pack use Apple Vision. A fitted two-axis map converts pupil displacement to fractional grid positions. The client rejects out-of-range estimates, ambiguous tile boundaries and excessive head movement. It smooths three samples and limits camera analysis to roughly eight samples per second. The default gaze path uses Accessibility geometry and labels. Optional visual selection examines a small screen crop. Neither mode records camera footage, identifies the speaker or sends gaze images to a remote model. The separate Freefall backend retains its own settings. The optional local speech path recognizes short commands without Groq or ChatGPT.
 
 #### Personal models
 
@@ -194,3 +194,19 @@ The automated control trial uses known positions for native buttons and HTML ele
 The gaze fit can exclude one bad calibration dot only if all eight remaining samples map correctly. When the pupil map fails, it can also try eyelid opening relative to eye width for the vertical signal. The independent validation threshold remains seven of nine. If calibration fails, the trial reports the failure without producing a desktop accuracy percentage. Neither the calibration samples nor the hand model persist after the session.
 
 When visual targeting is enabled, Vision starts on generated text during calibration. First-use compilation can take tens of seconds on the M1. The original freshness checks still apply to real targets.
+
+## Pretrained landmarks on Apple Silicon
+
+The normal arm64 bundle and temporary preview build use Google's [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) and [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker). These models locate iris centers, eye contours and finger joints. Liltwing still needs a personal calibration to map eyes to display coordinates. It classifies pinch gestures from thumb–index spacing relative to palm width. The independent seven-of-nine validation, spread before pinch, three closed samples and target checks still apply.
+
+The first build downloads a pinned [MediaPipe 1.4.0 arm64 wheel](https://pypi.org/project/mediapipe/1.4.0/) and two version 1 float16 model assets into `app/.build/landmarks`. The build script checks all three SHA-256 digests, extracts the native library and license, and signs the library and helper before signing the app. No Python package installation or runtime download is needed. The pack adds about 101 MiB to the bundle. Use `LILTWING_MODELS=0` at build time for the Apple Vision path. Unbundled Swift builds also use that path. Changing the wheel requires rechecking the C ABI and running the model checks.
+
+A serial worker reads one 640 × 360 RGBA frame at a time over a private pipe and returns coordinates. The camera drops late frames and caps submissions at about eight per second. Each model uses a single CPU thread. Every frame is detected independently to avoid carrying a previous hand into a different scene. No training images are stored. Missing or ambiguous observations produce no selection. A failed worker stops the session so landmarks from different models cannot share a calibration.
+
+### Reproducible checks
+
+- `scripts/liltwing-model-check.sh` uses three hash-checked public MediaPipe sample photos and a blank frame. It repeats each input 20 times, tests malformed data and feeds a synthetic pinch through the landmark decoder. It does not open the camera.
+- `scripts/liltwing-voice-check.sh` synthesizes two commands into temporary WAV files and checks segmentation and highlight identity while recognition is busy. Short commands end after 440 ms of quiet. Two queued clips are retained at most. Queued clips older than two seconds expire. Recognition uses local English Apple Speech with a four-second timeout. The test does not evaluate transcription.
+- `scripts/liltwing-gaze-trial.sh` remains the optional live preview. Camera, speech and microphone access require explicit permission. Check real calibration and unintended trigger rates separately.
+
+On an 8 GB M1 the native test produced eye measurements on 20/20 portrait frames and hand measurements on 20/20 pointing frames. It rejected hand input on all 20 two-hand frames and all 20 blank frames. One run measured 37.4 ms median and 45.1 ms p95 per frame, with about 114 MiB peak worker RSS and 30 MiB peak test host RSS. These are repeated fixture measurements. They do not measure full app memory, new-user gaze accuracy or real-world pinch and voice success. The previous live trial did not pass gaze validation. A successful live trial with this model pack is still needed.

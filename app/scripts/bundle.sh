@@ -66,6 +66,7 @@ make_app() {
     cp "$icon" "$app/Contents/Resources/$(basename "$icon")"
   fi
   printf 'APPL????' > "$app/Contents/PkgInfo"
+  if [ "$exe" = FreefallApp ]; then SIGN_ID="$SIGN_ID" TIMESTAMP="$TIMESTAMP" scripts/landmarks.sh "$app/Contents"; fi
   if [ -n "$SIGN_ID" ]; then
     sign --force --options runtime "$TIMESTAMP" --entitlements "$ents" --sign "$SIGN_ID" "$app"
   else

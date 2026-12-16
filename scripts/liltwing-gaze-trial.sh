@@ -15,6 +15,7 @@ cp Resources/Freefall-Info.plist "$out/Info.plist"
 plutil -replace CFBundleIdentifier -string dev.liltwing.preview "$out/Info.plist"
 plutil -replace CFBundleDisplayName -string "Liltwing Trial" "$out/Info.plist"
 plutil -replace CFBundleName -string "Liltwing Trial" "$out/Info.plist"
+scripts/landmarks.sh "$out"
 codesign --force --options runtime --entitlements Resources/Freefall.entitlements --sign - "$dir/Liltwing Trial.app"
 for key in NSSpeechRecognitionUsageDescription NSMicrophoneUsageDescription NSCameraUsageDescription; do
     plutil -extract "$key" raw "$out/Info.plist" >/dev/null

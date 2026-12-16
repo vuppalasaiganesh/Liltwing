@@ -10,6 +10,14 @@ cp Resources/AppIcon.icns "$out/Contents/Resources/"
 plutil -lint "$out/Contents/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$out/Contents/Info.plist")" = dev.liltwing.mac
 test -x "$out/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$out/Contents/Info.plist")"
+scripts/landmarks.sh "$out/Contents"
 codesign --force --options runtime --entitlements Resources/Freefall.entitlements --sign - "$out"
-codesign --verify --strict "$out"
+codesign --verify --deep --strict "$out"
+if [ "$(uname -m)" = arm64 ] && [ "${LILTWING_MODELS:-1}" != 0 ]; then
+    root="$out/Contents"
+    "$root/MacOS/landmarks" "$root/Frameworks/libmediapipe.dylib" \
+        "$root/Resources/face.task" "$root/Resources/hand.task" </dev/null >"$out.ready"
+    test "$(od -An -tu1 "$out.ready" | tr -d ' ')" = 1
+    echo "Both landmark models loaded from the signed bundle."
+fi
 echo "Temporary client bundle passed signature and identity checks."
