@@ -8,4 +8,6 @@ swiftc -swift-version 5 Sources/FreefallCore/Liltwing.swift Sources/FreefallCore
 .build/liltwing-checks
 swiftc -swift-version 5 Sources/FreefallCore/Liltwing{,Session}.swift ../scripts/LiltwingReplay.swift -o .build/liltwing-replay
 .build/liltwing-replay
+swiftc -swift-version 5 Sources/FreefallCore/WingGaze.swift ../scripts/WingGazeChecks.swift -o .build/wing-gaze-checks
+.build/wing-gaze-checks
 swift build --disable-sandbox --jobs 2 --target FreefallApp

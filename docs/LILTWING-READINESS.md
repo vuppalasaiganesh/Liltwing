@@ -72,3 +72,15 @@ Generate a blank scorecard with `python3 scripts/liltwing_compare.py --template 
 - Verify actual Safari navigation, overlays and Codex Accessibility support. New Chat uses the planner. Unsupported fields or Send buttons block the draft workflow. Submission confirmation checks for a cleared composer and cannot verify server delivery.
 - Measure the complete process tree on an 8 GB M1 and run the paired comparison above. Cloud limits, UI changes and confirmation prompts can interrupt hands-free use.
 - Exercise a full bundled backend, review inherited settings and storage, and validate distribution signing and notarization before any release. The client-only signature check does not cover these.
+
+## Local gaze lab
+
+This is an optional foreground calibration experiment. The native client can be compiled and signature-checked without granting camera permission. After approval for a future device test, stop other voice sessions, open Settings → Voice → Open gaze lab, then choose Start camera test. After the first permission prompt, choose Start again. The preview requires a camera that macOS exposes as a built-in wide-angle device.
+
+Follow the yellow dot with your eyes while keeping your head steady. The first nine targets fit the mapping. A second pass visits the same positions in a different order with fresh samples. The score counts uncertain readings as misses. Fewer than seven hits stops the preview. This provisional threshold needs real data. The second pass is a short repeatability check at known positions, so it cannot establish precision at arbitrary pixels.
+
+Apple Vision estimates face, pupil and hand landmarks locally. Liltwing fits a two-axis map of pupil displacement relative to the eye contours. It rejects ambiguous boundaries, large head movements and unreliable fits. The camera pipeline discards late frames and limits analysis to roughly eight samples per second. It retains geometry in memory during testing. There is no recording, network upload, desktop action or identity matching in this module. Losing window focus, sleep, closing the lab, Stop or a three-minute timer ends capture.
+
+Once calibrated, look at one tile until highlighted. Separate thumb and index finger, then pinch for three samples to mark it. Hold four extended fingers with thumb spread for eight samples to clear. These rules use visible hand geometry and may mistake other movements for a gesture. Tracking covers eye direction and two hand signs only.
+
+Before enabling any real control, run multiple sessions on different days with varied lighting, head poses, glasses and off-center targets. Record incorrect and uncertain regions separately, incorrect selections per idle hour, missed gestures, latency and memory. Include tests with another person entering frame. Compare actual task completion against a live alternative separately. Synthetic geometry tests cannot measure camera accuracy.

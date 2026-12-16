@@ -347,6 +347,11 @@ struct SettingsView: View {
     @ViewState private var wingConsent = false
     var voice: some View {
         Form {
+            Section(header: FormHeader("Liltwing • gaze and gestures")) {
+                Text("Estimate where you look on a nine-tile grid and try a pinch. Camera processing stays on this Mac. Stop voice sessions before testing.")
+                Button("Open gaze lab") { state.visionLab.open() }
+                    .disabled(state.wingActive || state.live || state.listening)
+            }
             Section(header: FormHeader("Liltwing • hands-free preview")) {
                 Text("Local English recognition checks for “Hey Liltwing”. Groq receives command audio and follow-ups for 30 seconds. ChatGPT receives requests and screen context. Nearby voices can give commands.")
                 SecureField("Groq Free API key", text: $wingKey)

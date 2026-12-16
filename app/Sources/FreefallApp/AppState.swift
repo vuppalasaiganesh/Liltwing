@@ -315,6 +315,7 @@ final class AppState: ObservableObject {
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
     @Published var wingCount = 0
+    let visionLab = WingVisionLab()
     @Published var wingActive = false
     @Published var wingMessage = "Off"
     lazy var wing = LiltwingVoice(self)
@@ -873,6 +874,7 @@ final class AppState: ObservableObject {
     }
 
     func stop() {
+        visionLab.close()
         if wingActive { wing.disable() }
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()

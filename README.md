@@ -4,6 +4,10 @@ A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://g
 
 **Development preview · no installer or release yet.** The native target builds and the offline checks run. A live microphone, cloud services and desktop control have not been validated together. [Read the readiness checklist](docs/LILTWING-READINESS.md).
 
+## Camera experiment
+
+The optional [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) estimates which of nine tiles you look at. Pinch to mark and hold an open palm to clear. Camera capture is off by default and limited to the test window session. There are no desktop clicks. Accuracy on real people remains unmeasured.
+
 ## How conversations work
 
 Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freefall” phrase is also recognized. A command can follow in the same breath or in the next 30 seconds. Speak one request at a time.

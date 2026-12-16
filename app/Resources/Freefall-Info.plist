@@ -44,5 +44,7 @@
 	<string>Liltwing uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Liltwing uses the camera for an optional local gaze and pinch test. No video is saved or uploaded.</string>
 </dict>
 </plist>
