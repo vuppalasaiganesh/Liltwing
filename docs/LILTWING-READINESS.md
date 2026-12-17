@@ -187,12 +187,14 @@ Run each command separately from the repository root in a logged-in Mac session.
 - `scripts/liltwing-gaze-trial.sh` builds a temporary preview with its own bundle identity, opens it through LaunchServices and removes that bundle on exit. macOS can retain permission records for the test identity. The camera and optional local English speech start only when you choose Start and the permissions are granted. Press Start again after each permission prompt. The preview cannot arm desktop clicks.
 - `swift run --package-path app --disable-sandbox --jobs 2 WingTrial` runs a separate AppKit and WebKit fixture window, then exits with a nonzero status on failure. It uses the repository's HTML and canvas pages in an ephemeral WebKit view, never sends global input and does not access a browser profile.
 
-For a camera-only retry, choose **Eyes only** and start at step 4. This turns off voice and skips hand training.
+For a camera-only run, launch `scripts/liltwing-gaze-trial.sh --eyes-only` and choose **Eyes only**. This hides the voice and full-test controls. If macOS requests camera access, press **Eyes only** again after allowing access. Start at step 4. The regular preview also offers an **Eyes only** retry that turns off voice and skips hand training.
 
 1. With voice enabled, say “click that” once, then “select that” once when the prompt changes. Each prompt advances on any accepted selection command or after nine seconds. Repeat only if prompted after five seconds.
 2. Show one whole hand beside your face in good light, palm toward the camera. Hold thumb and index finger apart and then together as prompted. The preview collects ten samples per pose. If training fails, it keeps the default thresholds.
 3. During the 12-second test, spread until “Pinch and hold” appears, pinch until the count advances, then spread and repeat. The preview counts pinches only during this stage.
-4. Lower your hand and follow the yellow dots with just your eyes. The first nine fit the model and choose a vertical signal using training error. A separate nine check it. The preview stops the sensors when calibration finishes. Close the window to exit.
+4. Lower your hand and follow the yellow dots with just your eyes. The first nine fit the model and choose a vertical signal using training error. If the fit fails, keep following the yellow dot. The lab can replace up to five suspect training samples, once per location, prioritizing head movement. It never retries validation dots. A separate nine check the fitted model. The preview stops the sensors when calibration finishes. Close the window to exit.
+
+The column and row scores count training dots nearest their own column or row median, with ties excluded. The row score uses the best available vertical signal. These diagnostics never enable clicking. Only the separate fresh-dot score measures generalization.
 
 Trial diagnostics include the selected model, speech request outcomes, frame counts, detected commands and calibration progress. They omit audio, video, gesture coordinates and transcripts. The counts measure recognition independently of a highlighted target. They do not prove that a command reached an app.
 

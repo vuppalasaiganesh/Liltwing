@@ -41,6 +41,38 @@ public struct WingGaze {
             }
         }
     }
+    /// Identify suspect training dots only. No validation data enters this step.
+    private static func axisMisses(_ samples: [WingEyes]) -> (columns: [Int], rows: [Int]) {
+        func misses(_ values: [Double], group: (Int) -> Int) -> [Int] {
+            let centers = (0..<3).map { g in
+                values.indices.filter { group($0) == g }.map { values[$0] }.sorted()[1]
+            }
+            return values.indices.filter { i in
+                let distance = abs(values[i] - centers[group(i)])
+                return centers.indices.contains { $0 != group(i) && abs(values[i] - centers[$0]) <= distance }
+            }
+        }
+        let rows = Height.allCases.filter { samples.allSatisfy($0.available) }.map { signal in
+            misses(samples.map(signal.value),group:{ $0 / 3 })
+        }
+        return (misses(samples.map(\.x),group:{ $0 % 3 }),rows.min { $0.count < $1.count } ?? Array(samples.indices))
+    }
+    public static func axisScores(_ samples: [WingEyes]) -> (columns: Int, rows: Int) {
+        guard samples.count == 9 else { return (0,0) }
+        let mistakes = axisMisses(samples)
+        return (9 - mistakes.columns.count,9 - mistakes.rows.count)
+    }
+    /// Retry each dot at most once. A widespread failure needs a new session.
+    public static func retryTarget(_ samples: [WingEyes], attempted: Set<Int>) -> Int? {
+        guard samples.count == 9, attempted.count < 5, let center = WingEyes.median(samples) else { return nil }
+        let shifted = samples.indices.filter { !samples[$0].near(center) }
+        guard shifted.count <= 4 else { return nil }
+        if let next = shifted.first(where:{ !attempted.contains($0) }) { return next }
+        let misses = axisMisses(samples)
+        let suspect = Set(misses.columns + misses.rows)
+        guard suspect.count <= 4 else { return nil }
+        return suspect.subtracting(attempted).min()
+    }
     private let height: Height
     public init?(_ samples: [WingEyes]) {
         // Rank eligible fits using only the training dots. Freeze this choice

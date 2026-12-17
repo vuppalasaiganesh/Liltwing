@@ -6,6 +6,22 @@ import Foundation
         }
         var points: [WingEyes] = []
         for row in -1...1 { for col in -1...1 { points.append(eye(Double(col), Double(row))) } }
+        precondition(WingGaze.axisScores(points) == (9,9))
+        precondition(WingGaze.axisScores(Array(repeating:points[0],count:9)) == (0,0))
+        precondition(WingGaze.axisScores(points.map { WingEyes($0.x,0,0.5,0.5,0.3) }) == (9,0))
+        var drift = points
+        drift[1] = eye(0,-1,0.7)
+        drift[7] = eye(0,1,0.7)
+        precondition(WingGaze(drift) == nil)
+        precondition(WingGaze.retryTarget(drift,attempted:[]) == 1)
+        precondition(WingGaze.retryTarget(drift,attempted:[1]) == 7)
+        precondition(WingGaze.retryTarget(drift,attempted:[1,7]) == nil)
+        drift[1] = points[1]; drift[7] = points[7]
+        precondition(WingGaze(drift) != nil && WingGaze.retryTarget(drift,attempted:[]) == nil)
+        drift[0] = points[3]
+        precondition(WingGaze.retryTarget(drift,attempted:[]) == 0)
+        precondition(WingGaze.retryTarget(drift,attempted:[1,2,3,4,5]) == nil)
+        precondition(WingGaze.retryTarget(Array(repeating:points[0],count:9),attempted:[]) == nil)
         let fit = WingGaze(points)!
         for i in 0..<9 {
             precondition(fit.region(eye(Double(i % 3 - 1) + 0.1, Double(i / 3 - 1) - 0.1)) == i)

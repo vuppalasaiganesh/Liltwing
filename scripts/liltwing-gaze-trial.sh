@@ -1,6 +1,10 @@
 #!/bin/bash
 # Standalone camera preview, isolated from normal preferences and the backend.
 set -eu
+case "${1:-}" in
+    ""|--eyes-only) ;;
+    *) echo "Usage: $0 [--eyes-only]" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/../app"
 mkdir -p .build/cache
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/cache"
@@ -24,5 +28,5 @@ done
 # process can inherit a terminal's identity and crash on the speech prompt.
 echo "Preview diagnostics $dir"
 touch "$dir/counts"
-open -n -W --stdout "$dir/counts" "$dir/Liltwing Trial.app" --args --gaze-trial
+open -n -W --stdout "$dir/counts" "$dir/Liltwing Trial.app" --args --gaze-trial "${1:-}"
 cat "$dir/counts"

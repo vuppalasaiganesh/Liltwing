@@ -12,6 +12,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var start = 0.0, last = 0.0
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var samples: [WingEyes] = [], training: [WingEyes] = []
+    private var retried = Set<Int>()
     private var model: WingGaze?
     private var pinch = WingPinch()
     private var palm = WingPalm()
@@ -28,6 +29,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private let commands = WingCommands()
     private var trialPinch = WingPinch()
     private(set) var trial = false
+    var eyesOnlyTrial: Bool { trial && CommandLine.arguments.contains("--eyes-only") }
     private var gestures = 0, spoken = 0
     @Published var counts = ""
     @Published var feedback = ""
@@ -39,7 +41,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var firstFrame = true
     private var handFrames = 0, spreadFrames = 0, closedFrames = 0
     private func report() {
-        counts = "Pinches \(gestures) • Voice clicks \(spoken)"
+        counts = eyesOnlyTrial ? "Camera only • Keep your head still" : "Pinches \(gestures) • Voice clicks \(spoken)"
         print(counts)
         fflush(stdout)
     }
@@ -123,9 +125,13 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func open(_ state: AppState?) {
         trial = state == nil
         if trial {
-            voice = true
+            voice = !eyesOnlyTrial
             prompt = "Press Start again after each permission. Follow the yellow dots."
             counts = "Follow the instructions in the center. Lower your hand for the dots."
+        }
+        if eyesOnlyTrial {
+            prompt = "Choose Eyes only, then follow each yellow dot with your eyes."
+            counts = "Camera only • Keep your head still • No desktop clicks"
         }
         if pointer != nil { close(); return }
         self.state = state
@@ -164,7 +170,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         camera?.stop()
         camera = nil
         active = false
-        training = []; samples = []; model = nil
+        training = []; retried = []; samples = []; model = nil
         target = nil; live = nil; selected = nil; held = nil
         stable = 0; palm = WingPalm(); pinch = WingPinch()
         prompt = trial && reason.hasPrefix("Unstable calibration") ?
@@ -175,7 +181,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
             prompt = "Camera test requires the bundled client."; return
         }
-        if trial && eyesOnly { voice = false }
+        if trial && (eyesOnly || eyesOnlyTrial) { voice = false }
         if voice {
             if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
                 prompt = "Allow Speech, then start again."
@@ -204,7 +210,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if trial {
             gestures = 0; spoken = 0; trialPinch = WingPinch()
             handFrames = 0; spreadFrames = 0; closedFrames = 0
-            learning = !eyesOnly
+            learning = !eyesOnly && !eyesOnlyTrial
             voiceCheck = voice
             secondPhrase = false; phraseCount = 0; handTestArmed = false
             print("Camera model",WingLandmarks.bundled ? "MediaPipe" : "Vision","voice enabled",voice)
@@ -226,7 +232,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         active = true
         tested = 0; hits = 0; rejected = 0; score = ""
         firstFrame = true
-        preflight = trial && !eyesOnly
+        preflight = trial && !eyesOnly && !eyesOnlyTrial
         target = preflight ? nil : 0
         prompt = preflight ? "Starting camera…" : "Calibrating 1/9 • Look at the dot and hold your head still"
         let id = sessionID
@@ -306,7 +312,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             }
         }
         if let target {
-            guard t - start >= 0.85 else { return }
+            guard captured - start >= 0.85, t - captured < 0.45 else { return }
             if let eyes { samples.append(eyes) }
             if samples.count < 9 && t - start < 8 { return }
             let sample = samples.count >= 6 ? WingEyes.median(samples) : nil
@@ -329,18 +335,33 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 }
             } else {
                 guard let sample else { stop("Eyes not visible. Face the camera and try again."); return }
-                training.append(sample)
+                if training.count == 9 {
+                    training[target] = sample
+                } else {
+                    training.append(sample)
+                }
                 if trial { print("Calibration dot",training.count); fflush(stdout) }
                 if training.count < 9 {
                     self.target = training.count
                     prompt = "Calibrating \(training.count + 1)/9 • Follow the dot"
                 } else {
                     if trial, let center = WingEyes.median(training) {
+                        let axes = WingGaze.axisScores(training)
+                        print("Training column / row scores",axes.columns,axes.rows)
                         print("Stable head samples",training.filter { $0.near(center) }.count)
                         fflush(stdout)
                     }
                     model = WingGaze(training)
-                    guard model != nil else { stop("Unstable calibration. Keep your head steady and retry."); return }
+                    if model == nil {
+                        guard let next = WingGaze.retryTarget(training,attempted:retried) else {
+                            stop("Unstable calibration. Keep your head steady and retry."); return
+                        }
+                        retried.insert(next)
+                        self.target = next
+                        prompt = "Rechecking dot • Face forward and move only your eyes"
+                        if trial { print("Training retries",retried.count); fflush(stdout) }
+                        return
+                    }
                     self.target = order[0]
                     prompt = "Checking 1/9 • Follow the dot"
                 }
@@ -395,7 +416,7 @@ private struct WingGrid: View {
                     Text(lab.score.isEmpty ? (lab.trial ? "Local preview only • Close when finished" : "Local preview • No clicks until armed") : lab.score)
                 }
                 Spacer()
-                if !lab.active {
+                if !lab.active && !lab.eyesOnlyTrial {
                     VStack(alignment: .leading) {
                         Toggle("Local voice for clicks", isOn: $lab.voice)
                         if !lab.trial {
@@ -411,7 +432,7 @@ private struct WingGrid: View {
                 if lab.active { Button("Stop camera") { lab.stop() } }
                 else {
                     if lab.trial { Button("Eyes only") { lab.begin(eyesOnly: true) } }
-                    Button("Start camera test") { lab.begin() }
+                    if !lab.eyesOnlyTrial { Button("Start camera test") { lab.begin() } }
                 }
                 Button("Close") { lab.close() }.keyboardShortcut(.cancelAction)
             }.frame(height: 55)
