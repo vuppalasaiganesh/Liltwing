@@ -49,6 +49,12 @@ import FreefallCore
             let detected = pinch.update(WingLandmarks.decode(packet).ratio)
             precondition(detected == (i == 3))
         }
+        point(0,0.5,1.1)
+        let cropped = WingLandmarks.decode(packet)
+        precondition(cropped.ratio != nil && cropped.extensions.isEmpty)
+        point(8,0.4,1.1)
+        precondition(WingLandmarks.decode(packet).ratio == nil)
+        point(0,0.5,0.8); point(8,0.4,0.25)
         packet[1] = 2
         precondition(WingLandmarks.decode(packet).ratio == nil)
         packet[1] = 1; packet[958] = .nan

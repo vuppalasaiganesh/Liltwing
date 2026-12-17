@@ -31,6 +31,10 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var gestures = 0, spoken = 0
     @Published var counts = ""
     @Published var feedback = ""
+    private var voiceCheck = false
+    private var secondPhrase = false
+    private var phraseCount = 0
+    private var handTestArmed = false
     private var preflight = false
     private var firstFrame = true
     private var handFrames = 0, spreadFrames = 0, closedFrames = 0
@@ -63,7 +67,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         }
         guard t - start > 1.2, let ratio else { return }
         if preflight {
-            if poses.count < 10 && ratio < 0.55 { return }
+            if ratio > 4 || (poses.count < 10 && ratio < 0.55) { return }
             if poses.count >= 10 && ratio > 0.4 { return }
         }
         poses.append(ratio)
@@ -121,7 +125,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if trial {
             voice = true
             prompt = "Press Start again after each permission. Follow the yellow dots."
-            counts = "Test gestures first, then follow the dots."
+            counts = "Follow the instructions in the center. Lower your hand for the dots."
         }
         if pointer != nil { close(); return }
         self.state = state
@@ -144,6 +148,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func stop(_ reason: String = "Camera off") {
         commands.stop()
         preflight = false
+        voiceCheck = false
         feedback = ""
         if trial && active {
             print("Frames with hand / spread / closed",handFrames,spreadFrames,closedFrames)
@@ -165,11 +170,12 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         prompt = trial && reason.hasPrefix("Unstable calibration") ?
             "Calibration failed • Camera off. Close to finish." : reason
     }
-    func begin() {
+    func begin(eyesOnly: Bool = false) {
         guard !active, window?.isKeyWindow == true else { return }
         guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
             prompt = "Camera test requires the bundled client."; return
         }
+        if trial && eyesOnly { voice = false }
         if voice {
             if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
                 prompt = "Allow Speech, then start again."
@@ -198,11 +204,15 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if trial {
             gestures = 0; spoken = 0; trialPinch = WingPinch()
             handFrames = 0; spreadFrames = 0; closedFrames = 0
-            learning = true
+            learning = !eyesOnly
+            voiceCheck = voice
+            secondPhrase = false; phraseCount = 0; handTestArmed = false
+            print("Camera model",WingLandmarks.bundled ? "MediaPipe" : "Vision","voice enabled",voice)
             if voice {
+                commands.onEvent = { event in print("Speech",event.rawValue); fflush(stdout) }
                 do {
                     try commands.start(device:nil,ticket:{ nil },click:{ [weak self] _ in
-                        guard let self, self.active else { return }
+                        guard let self, self.active, self.voiceCheck else { return }
                         self.spoken += 1; self.report()
                     },end:{ [weak self] in self?.close() })
                 } catch {
@@ -216,9 +226,9 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         active = true
         tested = 0; hits = 0; rejected = 0; score = ""
         firstFrame = true
-        preflight = trial
-        target = trial ? nil : 0
-        prompt = trial ? "Starting camera…" : "Calibrating 1/9 • Look at the dot and hold your head still"
+        preflight = trial && !eyesOnly
+        target = preflight ? nil : 0
+        prompt = preflight ? "Starting camera…" : "Calibrating 1/9 • Look at the dot and hold your head still"
         let id = sessionID
         start = now; last = now
         camera = WingCamera { [weak self] eyes, ratio, extensions, error, captured in
@@ -236,20 +246,40 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     }
     private func tick(_ eyes: WingEyes?, _ ratio: Double?, _ extensions: [Double], _ captured: Double) {
         let t = now
-        if t - last > 0.6 { samples = []; stable = 0; palm = WingPalm(); pinch = WingPinch(); live = nil }
+        if t - last > 0.6 { trialPinch = WingPinch(); handTestArmed = false; samples = []; stable = 0; palm = WingPalm(); pinch = WingPinch(); live = nil }
         last = t
         if firstFrame && t - captured < 0.45 { firstFrame = false; start = t }
         if trial {
-            if t - captured > 0.45 { trialPinch = WingPinch(); return }
+            if t - captured > 0.45 { trialPinch = WingPinch(); handTestArmed = false; return }
             let hand = ratio.map { $0 > 0.65 ? "Spread" : ($0 < 0.30 ? "Closed" : "Move fingers farther apart or together") } ?? "Show one hand closer to camera"
-            feedback = (eyes == nil ? "Eyes missing" : "Eyes visible") + " • " + hand
+            feedback = (eyes == nil ? "Eyes missing" : "Eyes visible") + (preflight && !voiceCheck ? " • " + hand : "")
             if let ratio {
                 handFrames += 1
                 if ratio > 0.65 { spreadFrames += 1 }
                 if ratio < 0.30 { closedFrames += 1 }
             }
+            if voiceCheck {
+                let elapsed = t-start
+                let phrase = secondPhrase ? "select that" : "click that"
+                if spoken > phraseCount || elapsed >= 9 {
+                    if secondPhrase { voiceCheck = false }
+                    else { secondPhrase = true; phraseCount = spoken }
+                    start = t
+                } else if elapsed < 5 {
+                    prompt = "Say “\(phrase)” once"
+                } else {
+                    prompt = "No match yet. Repeat “\(phrase)” clearly"
+                }
+                return
+            }
             if preflight && learning {
-                prompt = poses.count < 10 ? "Hold thumb and index finger wide apart near camera" : "Touch thumb to index finger and hold"
+                if ratio == nil {
+                    prompt = "Show your whole hand beside your face, palm facing the camera"
+                } else if poses.count < 10 {
+                    prompt = "Hold thumb and index finger wide apart • \(poses.count)/10"
+                } else {
+                    prompt = "Touch thumb to index finger and hold • \(poses.count-10)/10"
+                }
                 trainFrame(ratio,at:t)
                 if !learning {
                     print("Pinch trained",pinchModel != nil)
@@ -258,10 +288,17 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 }
                 return
             }
-            if trialPinch.update(ratio,model:pinchModel) { gestures += 1; report() }
             if preflight {
-                let left = max(0,15-Int(t-start))
-                prompt = "Now spread and pinch twice. Dots start in \(left)s."
+                if ratio == nil { handTestArmed = false }
+                if let ratio, pinchModel?.predict(ratio) == .spread || (pinchModel == nil && ratio > 0.65) {
+                    handTestArmed = true
+                }
+                if trialPinch.update(ratio,model:pinchModel) {
+                    gestures += 1; handTestArmed = false; report()
+                }
+                let left = max(0,12-Int(t-start))
+                let action = handTestArmed ? "Pinch and hold" : "Spread thumb and index finger"
+                prompt = gestures >= 2 ? "Lower hand. Follow dots in \(left)s." : "\(action) • \(gestures)/2 • \(left)s"
                 if left > 0 { return }
                 preflight = false; start = t; target = 0
                 prompt = "Calibrating 1/9 • Lower hand and follow dots with eyes only"
@@ -271,7 +308,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if let target {
             guard t - start >= 0.85 else { return }
             if let eyes { samples.append(eyes) }
-            if samples.count < 6 && t - start < 8 { return }
+            if samples.count < 9 && t - start < 8 { return }
             let sample = samples.count >= 6 ? WingEyes.median(samples) : nil
             samples = []; start = t
             if let model {
@@ -287,15 +324,21 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     score = "Fresh samples • \(hits)/9 regions correct • \(rejected) uncertain"
                     if trial { print(score); fflush(stdout) }
                     if hits < 7 { stop("Low accuracy. Adjust lighting and try again."); return }
-                    prompt = trial ? "Look at tiles, pinch and say “click that”. Close when done." : "Preview only. Arming enables real presses. Hold a palm to stop."
+                    if trial { stop("Calibration passed • Camera off. Close to finish."); return }
+                    prompt = "Preview only. Arming enables real presses. Hold a palm to stop."
                 }
             } else {
                 guard let sample else { stop("Eyes not visible. Face the camera and try again."); return }
                 training.append(sample)
+                if trial { print("Calibration dot",training.count); fflush(stdout) }
                 if training.count < 9 {
                     self.target = training.count
                     prompt = "Calibrating \(training.count + 1)/9 • Follow the dot"
                 } else {
+                    if trial, let center = WingEyes.median(training) {
+                        print("Stable head samples",training.filter { $0.near(center) }.count)
+                        fflush(stdout)
+                    }
                     model = WingGaze(training)
                     guard model != nil else { stop("Unstable calibration. Keep your head steady and retry."); return }
                     self.target = order[0]
@@ -366,7 +409,10 @@ private struct WingGrid: View {
                     if !lab.trial { Button("Arm desktop clicks") { lab.arm() } }
                 }
                 if lab.active { Button("Stop camera") { lab.stop() } }
-                else { Button("Start camera test") { lab.begin() } }
+                else {
+                    if lab.trial { Button("Eyes only") { lab.begin(eyesOnly: true) } }
+                    Button("Start camera test") { lab.begin() }
+                }
                 Button("Close") { lab.close() }.keyboardShortcut(.cancelAction)
             }.frame(height: 55)
             ForEach(0..<3, id: \.self) { row in

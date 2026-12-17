@@ -3,8 +3,9 @@ import Foundation
 /// Eye coordinates relative to each eye, plus face position and apparent size.
 public struct WingEyes {
     public let x, y, cx, cy, scale: Double
-    let opening: Double
-    public init(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ scale: Double, opening: Double = 0) {
+    let opening, lidFraction: Double
+    public init(_ x: Double, _ y: Double, _ cx: Double, _ cy: Double, _ scale: Double, opening: Double = 0, lidFraction: Double = -1) {
+        self.lidFraction = lidFraction
         self.opening = opening
         self.x = x; self.y = y; self.cx = cx; self.cy = cy; self.scale = scale
     }
@@ -16,7 +17,7 @@ public struct WingEyes {
         func mid(_ key: KeyPath<Self, Double>) -> Double {
             samples.map { $0[keyPath: key] }.sorted()[samples.count / 2]
         }
-        return Self(mid(\.x), mid(\.y), mid(\.cx), mid(\.cy), mid(\.scale),opening:mid(\.opening))
+        return Self(mid(\.x), mid(\.y), mid(\.cx), mid(\.cy), mid(\.scale),opening:mid(\.opening),lidFraction:mid(\.lidFraction))
     }
 }
 
@@ -25,16 +26,41 @@ public struct WingEyes {
 public struct WingGaze {
     private let center: WingEyes
     private let horizontal, vertical: CGPoint
-    private let useOpening: Bool
-    public init?(_ samples: [WingEyes]) {
-        // Pupil height can be nearly constant when the lid moves with the eye.
-        // Only use lid aperture if pupil calibration failed. Validate on fresh dots.
-        if let fit = Self(samples,aperture:false) { self = fit; return }
-        guard samples.allSatisfy({ $0.opening > 0.08 }),
-              let fit = Self(samples,aperture:true) else { return nil }
-        self = fit
+    private enum Height: CaseIterable {
+        case pupil, relativeToLids, aperture, irisInLids
+        func available(_ eye: WingEyes) -> Bool {
+            if self == .pupil { return true }
+            return eye.opening > 0.08 && (self != .irisInLids || (0...1).contains(eye.lidFraction))
+        }
+        func value(_ eye: WingEyes) -> Double {
+            switch self {
+            case .pupil: return eye.y
+            case .relativeToLids: return eye.y - 0.5 * eye.opening
+            case .aperture: return eye.opening
+            case .irisInLids: return eye.lidFraction
+            }
+        }
     }
-    private init?(_ samples: [WingEyes], aperture: Bool) {
+    private let height: Height
+    public init?(_ samples: [WingEyes]) {
+        // Rank eligible fits using only the training dots. Freeze this choice
+        // before the independent validation sequence starts.
+        var best: WingGaze?
+        var loss = Double.infinity
+        for signal in Height.allCases {
+            guard samples.allSatisfy(signal.available),
+                  let fit = Self(samples,height:signal) else { continue }
+            var error = 0.0
+            for i in samples.indices {
+                guard let position = fit.position(samples[i]) else { error += 2; continue }
+                error += min(2,hypot(position.x-Double(i%3),position.y-Double(i/3)))
+            }
+            if error + 0.01 < loss { best = fit; loss = error }
+        }
+        guard let best else { return nil }
+        self = best
+    }
+    private init?(_ samples: [WingEyes], height: Height) {
         guard samples.count == 9, let root = WingEyes.median(samples) else { return nil }
         // Try the complete grid first. A blink or a head shift on one dot
         // should not bias both axes. Keep the independent nine-dot check.
@@ -51,9 +77,9 @@ public struct WingGaze {
                 let col = Double(i % 3 - 1) - x, row = Double(i / 3 - 1) - y
                 let s = samples[i]
                 xx += col*col; yy += row*row; xy += col*row
-                let height = aperture ? s.opening : s.y
-                hx += col*s.x; hy += col*height; vx += row*s.x; vy += row*height
-                mx += s.x; my += height
+                let vertical = height.value(s)
+                hx += col*s.x; hy += col*vertical; vx += row*s.x; vy += row*vertical
+                mx += s.x; my += vertical
             }
             let d = xx*yy - xy*xy
             let h = CGPoint(x:(yy*hx-xy*vx)/d,y:(yy*hy-xy*vy)/d)
@@ -62,14 +88,14 @@ public struct WingGaze {
             guard abs(det) > 0.00003, abs(det) > 0.3*hypot(h.x,h.y)*hypot(v.x,v.y) else { continue }
             let origin = WingEyes(mx/n-x*h.x-y*v.x,my/n-x*h.y-y*v.y,root.cx,root.cy,root.scale)
             let fit = Self(center:origin,horizontal:CGPoint(x:v.y/det,y:-v.x/det),
-                           vertical:CGPoint(x:-h.y/det,y:h.x/det),useOpening:aperture)
+                           vertical:CGPoint(x:-h.y/det,y:h.x/det),height:height)
             let correct = ids.filter { fit.region(samples[$0]) == $0 }.count
             if correct >= (omitted == -1 ? 7 : 8) { self = fit; return }
         }
         return nil
     }
-    private init(center: WingEyes, horizontal: CGPoint, vertical: CGPoint, useOpening: Bool) {
-        self.useOpening = useOpening
+    private init(center: WingEyes, horizontal: CGPoint, vertical: CGPoint, height: Height) {
+        self.height = height
         self.center = center; self.horizontal = horizontal; self.vertical = vertical
     }
     public func region(_ sample: WingEyes) -> Int? {
@@ -79,9 +105,9 @@ public struct WingGaze {
     }
     /// Fractional tile coordinates. Centers run from zero to two.
     public func position(_ sample: WingEyes) -> CGPoint? {
-        guard sample.near(center), !useOpening || sample.opening > 0.08 else { return nil }
+        guard sample.near(center), height.available(sample) else { return nil }
         func index(_ axis: CGPoint) -> Double? {
-            let value = axis.x * (sample.x - center.x) + axis.y * ((useOpening ? sample.opening : sample.y) - center.y)
+            let value = axis.x * (sample.x - center.x) + axis.y * (height.value(sample) - center.y)
             guard abs(value) < 1.5 else { return nil }
             return value + 1
         }

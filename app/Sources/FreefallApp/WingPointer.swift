@@ -252,6 +252,8 @@ final class WingCommands {
     private var ticket: (() -> UUID?)?
     private var click: ((UUID?) -> Void)?
     private var end: (() -> Void)?
+    enum Event: String { case submitted, failed, unrecognized, timedOut }
+    var onEvent: ((Event) -> Void)?
     var running: Bool { mic.running }
 
     func start(device: UInt32?, ticket: @escaping () -> UUID?, click: @escaping (UUID?) -> Void,
@@ -288,6 +290,7 @@ final class WingCommands {
         recognition?.cancel()
         recognition = nil
         clips = WingCommandBuffer()
+        onEvent = nil
         generation = UUID()
         ticket = nil
         click = nil
@@ -306,26 +309,28 @@ final class WingCommands {
         req.requiresOnDeviceRecognition = true
         req.shouldReportPartialResults = false
         req.contextualStrings = ["click that","click it","select that","stop","stop tracking"]
-        req.taskHint = .confirmation
+        req.taskHint = .unspecified
         let token = clip.token, finished = clip.finished, id = UUID()
         requestID = id
+        onEvent?(.submitted)
         recognition = recognizer.recognitionTask(with: req) { [weak self] result,error in
             guard result?.isFinal == true || error != nil else { return }
             DispatchQueue.main.async {
                 guard let self, self.requestID == id else { return }
                 self.requestID = nil; self.recognition = nil
                 defer { self.drain() }
-                guard error == nil, let text = result?.bestTranscription.formattedString else { return }
+                guard error == nil, let text = result?.bestTranscription.formattedString else { self.onEvent?(.failed); return }
                 if WingSelection.voice(text), ProcessInfo.processInfo.systemUptime-finished < 4 { self.click?(token) }
                 else if ["stop","stop tracking","go to sleep","liltwing stop"].contains(LiltwingTurns.words(text)) {
                     self.end?()
-                }
+                } else { self.onEvent?(.unrecognized) }
             }
         }
         req.append(buffer); req.endAudio()
         DispatchQueue.main.asyncAfter(deadline:.now()+4) { [weak self] in
             guard let self, self.requestID == id else { return }
             self.requestID = nil; self.recognition?.cancel(); self.recognition = nil
+            self.onEvent?(.timedOut)
             self.drain()
         }
     }

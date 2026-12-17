@@ -88,7 +88,7 @@ final class WingLandmarks {
         func p(_ i: Int, _ start: Int = 2) -> CGPoint {
             CGPoint(x:Double(data[start+2*i])*640,y:Double(data[start+2*i+1])*360)
         }
-        func eye(_ left: Int,_ right: Int,_ top: Int,_ bottom: Int,_ iris: Int) -> (Double,Double,Double)? {
+        func eye(_ left: Int,_ right: Int,_ top: Int,_ bottom: Int,_ iris: Int) -> (Double,Double,Double,Double)? {
             // Express pupil displacement in the eye's rotated coordinate system.
             let a = p(left), b = p(right), c = p(iris)
             let dx = b.x-a.x, dy = b.y-a.y, d = dx*dx+dy*dy
@@ -98,7 +98,7 @@ final class WingLandmarks {
             let high = vertical(p(top)), low = vertical(p(bottom))
             let y = vertical(c)
             guard low-high > 0.09, (0.1...0.9).contains(x), y >= high, y <= low else { return nil }
-            return (x,y,low-high)
+            return (x,y,low-high,(y-high)/(low-high))
         }
         if data[0] == 1, let a = eye(33,133,159,145,468), let b = eye(362,263,386,374,473),
            abs(a.0-b.0) < 0.32, abs(a.1-b.1) < 0.15 {
@@ -106,7 +106,7 @@ final class WingLandmarks {
             let center = p(168)
             if (0.10...0.95).contains(width), (0...640).contains(center.x), (0...360).contains(center.y) {
                 result.eyes = WingEyes((a.0+b.0)/2,(a.1+b.1)/2,center.x/640,center.y/360,width,
-                                       opening:(a.2+b.2)/2)
+                                       opening:(a.2+b.2)/2,lidFraction:(a.3+b.3)/2)
             }
         }
         if data[1] == 1 {
@@ -115,12 +115,16 @@ final class WingLandmarks {
                 return hypot(a.x-b.x,a.y-b.y)
             }
             let palm = span(5,17)
-            let visible = [0,4,8,5,17].allSatisfy { i in
+            func visible(_ i: Int) -> Bool {
                 let point = p(i,958)
                 return (1..<639).contains(point.x) && (1..<359).contains(point.y)
             }
-            if visible && palm > 18 && span(0,9) > 18 {
+            // A cropped wrist does not invalidate a fully visible pinch.
+            // Keep wrist-dependent palm gestures gated independently.
+            if [4,8,5,9,17].allSatisfy(visible) && palm > 18 {
                 result.ratio = span(4,8)/palm
+            }
+            if result.ratio != nil && visible(0) && span(0,9) > 18 {
                 for tip in [8,12,16,20] where span(0,tip-2) > 11 {
                     result.extensions.append(span(0,tip)/span(0,tip-2))
                 }

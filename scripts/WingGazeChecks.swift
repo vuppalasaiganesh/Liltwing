@@ -27,6 +27,24 @@ import Foundation
         let lidFit = WingGaze(flat)!
         precondition(flat.indices.allSatisfy { lidFit.region(flat[$0]) == $0 })
         precondition(lidFit.region(WingEyes(0.5,0,0.5,0.5,0.3)) == nil)
+        // Upper and lower eyelids can move with the pupil. Only training
+        // measurements may select the signal used on fresh samples.
+        let lids = points.enumerated().map { i,point in
+            let width = i.isMultiple(of:2) ? 0.18 : 0.32
+            return WingEyes(point.x,point.y + width/2,0.5,0.5,0.3,opening:width)
+        }
+        let adjusted = WingGaze(lids)!
+        for (i,point) in points.enumerated() {
+            let fresh = WingEyes(point.x,point.y + 0.12,0.5,0.5,0.3,opening:0.24)
+            precondition(adjusted.region(fresh) == i)
+        }
+        let iris = points.map { WingEyes($0.x,0.1,0.5,0.5,0.3,opening:0.22,lidFraction:2*$0.y) }
+        let irisFit = WingGaze(iris)!
+        for i in iris.indices {
+            let sample = WingEyes.median([iris[i],iris[i],iris[4]])!
+            precondition(irisFit.region(sample) == i)
+        }
+        precondition(irisFit.region(WingEyes(0.5,0.1,0.5,0.5,0.3,opening:0.22)) == nil)
         var pinch = WingPinch()
         let sequence: [Double?] = [0,0,0,1,0,0,nil,0,0,0,1,0,0,0,0,0,0,1,0,0,0]
         precondition(sequence.indices.filter { pinch.update(sequence[$0]) } == [13,20])
