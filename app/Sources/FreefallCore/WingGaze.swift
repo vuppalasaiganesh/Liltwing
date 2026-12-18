@@ -12,6 +12,11 @@ public struct WingEyes {
     public func near(_ other: Self) -> Bool {
         hypot(cx - other.cx, cy - other.cy) < 0.045 && abs(scale / other.scale - 1) < 0.15
     }
+    public func poseHint(relativeTo reference: Self) -> String {
+        if scale > reference.scale * 1.15 { return "Lean back slightly" }
+        if scale < reference.scale * 0.85 { return "Lean closer" }
+        return near(reference) ? "" : "Face forward • move eyes only"
+    }
     public static func median(_ samples: [Self]) -> Self? {
         guard !samples.isEmpty else { return nil }
         func mid(_ key: KeyPath<Self, Double>) -> Double {
@@ -73,6 +78,25 @@ public struct WingGaze {
         guard suspect.count <= 4 else { return nil }
         return suspect.subtracting(attempted).min()
     }
+    // Some users have less vertical travel below the central target.
+    // Fit two slopes only when all three projected rows are compact and ordered.
+    private struct Rows {
+        let middle, upperGap, lowerGap: Double
+        init?(_ projected: [Double]) {
+            guard projected.count == 9 else { return nil }
+            let rows = [0,3,6].map { projected[$0...($0+2)].sorted() }
+            middle = rows[1][1]
+            upperGap = middle - rows[0][1]
+            lowerGap = rows[2][1] - middle
+            let gap = min(upperGap,lowerGap)
+            guard gap >= 0.30, abs(upperGap-lowerGap) >= 0.25,
+                  rows.allSatisfy({ $0[2]-$0[0] < gap*0.6 }) else { return nil }
+        }
+        func adjust(_ value: Double) -> Double {
+            (value-middle) / (value < middle ? upperGap : lowerGap)
+        }
+    }
+    private var rows: Rows?
     private let height: Height
     public init?(_ samples: [WingEyes]) {
         // Rank eligible fits using only the training dots. Freeze this choice
@@ -119,8 +143,16 @@ public struct WingGaze {
             let det = h.x*v.y - h.y*v.x
             guard abs(det) > 0.00003, abs(det) > 0.3*hypot(h.x,h.y)*hypot(v.x,v.y) else { continue }
             let origin = WingEyes(mx/n-x*h.x-y*v.x,my/n-x*h.y-y*v.y,root.cx,root.cy,root.scale)
-            let fit = Self(center:origin,horizontal:CGPoint(x:v.y/det,y:-v.x/det),
+            var fit = Self(center:origin,horizontal:CGPoint(x:v.y/det,y:-v.x/det),
                            vertical:CGPoint(x:-h.y/det,y:h.x/det),height:height)
+            if omitted == -1 {
+                let projected = samples.map { fit.project($0,axis:fit.vertical) }
+                if let rows = Rows(projected) {
+                    var candidate = fit
+                    candidate.rows = rows
+                    if ids.allSatisfy({ candidate.region(samples[$0]) == $0 }) { fit = candidate }
+                }
+            }
             let correct = ids.filter { fit.region(samples[$0]) == $0 }.count
             if correct >= (omitted == -1 ? 7 : 8) { self = fit; return }
         }
@@ -138,13 +170,14 @@ public struct WingGaze {
     /// Fractional tile coordinates. Centers run from zero to two.
     public func position(_ sample: WingEyes) -> CGPoint? {
         guard sample.near(center), height.available(sample) else { return nil }
-        func index(_ axis: CGPoint) -> Double? {
-            let value = axis.x * (sample.x - center.x) + axis.y * (height.value(sample) - center.y)
-            guard abs(value) < 1.5 else { return nil }
-            return value + 1
-        }
-        guard let col = index(horizontal), let row = index(vertical) else { return nil }
-        return CGPoint(x: col, y: row)
+        let x = project(sample,axis:horizontal)
+        let raw = project(sample,axis:vertical)
+        let y = rows?.adjust(raw) ?? raw
+        guard abs(x) < 1.5, abs(raw) < 1.5, abs(y) < 1.5 else { return nil }
+        return CGPoint(x:x+1,y:y+1)
+    }
+    private func project(_ sample: WingEyes, axis: CGPoint) -> Double {
+        axis.x * (sample.x - center.x) + axis.y * (height.value(sample) - center.y)
     }
 }
 

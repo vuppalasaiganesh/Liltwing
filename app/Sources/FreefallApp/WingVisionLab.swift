@@ -11,7 +11,10 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var sessionID = UUID()
     private var start = 0.0, last = 0.0
     private var now: Double { ProcessInfo.processInfo.systemUptime }
-    private var samples: [WingEyes] = [], training: [WingEyes] = []
+    private var samples: [WingEyes] = []
+    private var training: [WingEyes] = []
+    private var reference: WingEyes?
+    @Published var poseHint = ""
     private var retried = Set<Int>()
     private var model: WingGaze?
     private var pinch = WingPinch()
@@ -170,11 +173,10 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         camera?.stop()
         camera = nil
         active = false
-        training = []; retried = []; samples = []; model = nil
+        training = []; reference = nil; poseHint = ""; retried = []; samples = []; model = nil
         target = nil; live = nil; selected = nil; held = nil
         stable = 0; palm = WingPalm(); pinch = WingPinch()
-        prompt = trial && reason.hasPrefix("Unstable calibration") ?
-            "Calibration failed • Camera off. Close to finish." : reason
+        prompt = reason
     }
     func begin(eyesOnly: Bool = false) {
         guard !active, window?.isKeyWindow == true else { return }
@@ -233,8 +235,8 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         tested = 0; hits = 0; rejected = 0; score = ""
         firstFrame = true
         preflight = trial && !eyesOnly && !eyesOnlyTrial
-        target = preflight ? nil : 0
-        prompt = preflight ? "Starting camera…" : "Calibrating 1/9 • Look at the dot and hold your head still"
+        target = preflight ? nil : 4
+        prompt = preflight ? "Starting camera…" : "Look straight at the center dot and hold your head still"
         let id = sessionID
         start = now; last = now
         camera = WingCamera { [weak self] eyes, ratio, extensions, error, captured in
@@ -306,19 +308,35 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 let action = handTestArmed ? "Pinch and hold" : "Spread thumb and index finger"
                 prompt = gestures >= 2 ? "Lower hand. Follow dots in \(left)s." : "\(action) • \(gestures)/2 • \(left)s"
                 if left > 0 { return }
-                preflight = false; start = t; target = 0
-                prompt = "Calibrating 1/9 • Lower hand and follow dots with eyes only"
+                preflight = false; start = t; target = 4
+                prompt = "Lower hand and look straight at the center dot"
                 return
             }
         }
         if let target {
             guard captured - start >= 0.85, t - captured < 0.45 else { return }
-            if let eyes { samples.append(eyes) }
+            // Establish a neutral pose before showing corner targets. This
+            // filter sees only head position, never the expected gaze region.
+            let hint: String
+            if let eyes {
+                hint = reference.map { eyes.poseHint(relativeTo:$0) } ?? ""
+                if hint.isEmpty { samples.append(eyes) }
+            } else { hint = "Face the camera" }
+            if hint != poseHint { poseHint = hint }
+
             if samples.count < 9 && t - start < 8 { return }
             let sample = samples.count >= 6 ? WingEyes.median(samples) : nil
             samples = []; start = t
+            poseHint = ""
             if let model {
                 let guess = sample.flatMap(model.region)
+                if trial {
+                    let reason = sample == nil ? "no stable sample" :
+                        (sample.flatMap(model.position) == nil ? "outside range" :
+                            (guess == nil ? "boundary" : (guess == target ? "correct" : "wrong")))
+                    print("Validation",tested+1,reason)
+                    fflush(stdout)
+                }
                 if guess == nil { rejected += 1 }
                 if guess == target { hits += 1 }
                 tested += 1
@@ -334,7 +352,20 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     prompt = "Preview only. Arming enables real presses. Hold a palm to stop."
                 }
             } else {
-                guard let sample else { stop("Eyes not visible. Face the camera and try again."); return }
+                guard let sample else {
+                    if reference != nil, retried.count < 5, retried.insert(target).inserted {
+                        prompt = "Rechecking dot • Face forward and hold still"
+                        if trial { print("Training retries",retried.count); fflush(stdout) }
+                        return
+                    }
+                    stop("No stable eye sample. Face forward and retry."); return
+                }
+                if reference == nil {
+                    reference = sample
+                    self.target = 0
+                    prompt = "Calibrating 1/9 • Follow the dot"
+                    return
+                }
                 if training.count == 9 {
                     training[target] = sample
                 } else {
@@ -354,7 +385,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     model = WingGaze(training)
                     if model == nil {
                         guard let next = WingGaze.retryTarget(training,attempted:retried) else {
-                            stop("Unstable calibration. Keep your head steady and retry."); return
+                            stop("Unstable calibration. Could not distinguish the targets."); return
                         }
                         retried.insert(next)
                         self.target = next
@@ -452,7 +483,14 @@ private struct WingGrid: View {
             RoundedRectangle(cornerRadius: 18).fill(lab.live == id ? Color.teal : Color.white.opacity(0.09))
             if lab.trial && lab.active && lab.target == nil && !lab.calibrated && id == 4 {
                 Text(lab.prompt).multilineTextAlignment(.center).font(.title2).padding(12)
-            } else if lab.target == id { Circle().fill(.yellow).frame(width: 24,height: 24) }
+            } else if lab.target == id {
+                Circle().fill(.yellow).frame(width:24,height:24)
+                    .overlay {
+                        if !lab.poseHint.isEmpty {
+                            Text(lab.poseHint).font(.headline).fixedSize().offset(y:34)
+                        }
+                    }
+            }
             else if lab.selected == id { Image(systemName: "checkmark.circle.fill").font(.largeTitle) }
             else if lab.target == nil { Text(String(id+1)).font(.title).foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)

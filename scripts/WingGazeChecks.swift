@@ -9,6 +9,10 @@ import Foundation
         precondition(WingGaze.axisScores(points) == (9,9))
         precondition(WingGaze.axisScores(Array(repeating:points[0],count:9)) == (0,0))
         precondition(WingGaze.axisScores(points.map { WingEyes($0.x,0,0.5,0.5,0.3) }) == (9,0))
+        precondition(eye(0,0).poseHint(relativeTo:points[4]).isEmpty)
+        precondition(!eye(0,0,0.6).poseHint(relativeTo:points[4]).isEmpty)
+        precondition(WingEyes(0,0,0.5,0.5,0.4).poseHint(relativeTo:points[4]) == "Lean back slightly")
+        precondition(WingEyes(0,0,0.5,0.5,0.2).poseHint(relativeTo:points[4]) == "Lean closer")
         var drift = points
         drift[1] = eye(0,-1,0.7)
         drift[7] = eye(0,1,0.7)
@@ -61,6 +65,21 @@ import Foundation
             precondition(irisFit.region(sample) == i)
         }
         precondition(irisFit.region(WingEyes(0.5,0.1,0.5,0.5,0.3,opening:0.22)) == nil)
+        // Unequal row spacing can look perfect during training but fail
+        // with a small shift in pupil height during independent validation.
+        for direction in [-1.0,1.0] {
+            func asymmetric(_ i: Int, _ noise: Double) -> WingEyes {
+                let y = [-0.035,0,0.009][i/3] * direction
+                return WingEyes(0.5 - Double(i%3-1)*0.05,0.2+y+noise,0.5,0.5,0.3)
+            }
+            let unequal = WingGaze((0..<9).map { asymmetric($0,0) })!
+            for i in 0..<9 {
+                precondition(unequal.region(asymmetric(i,0.001)) == i)
+                precondition(unequal.region(asymmetric(i,-0.001)) == i)
+            }
+            precondition(unequal.region(asymmetric(4,0.0045*direction)) == nil)
+            precondition(unequal.position(asymmetric(7,0.01*direction)) == nil)
+        }
         var pinch = WingPinch()
         let sequence: [Double?] = [0,0,0,1,0,0,nil,0,0,0,1,0,0,0,0,0,0,1,0,0,0]
         precondition(sequence.indices.filter { pinch.update(sequence[$0]) } == [13,20])
