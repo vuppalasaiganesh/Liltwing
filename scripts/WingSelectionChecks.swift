@@ -22,6 +22,32 @@ import CoreGraphics
             print("Both synthesized clips reached the command queue with their original target IDs")
         }
         let grid = CGRect(x: 0,y: 0,width: 1200,height: 900)
+        precondition(WingHit.emptyGroup([WingHit("AXGroup"),WingHit("AXWebArea"),WingHit("AXWindow")]))
+        for blocker in [WingHit("AXButton"),WingHit("AXStaticText"),WingHit("AXImage"),
+                        WingHit("AXGroup",protected:true),WingHit("AXGroup",pressable:true)] {
+            precondition(!WingHit.emptyGroup([WingHit("AXGroup"),blocker,WingHit("AXWindow")]))
+        }
+        let icon = CGRect(x:300,y:300,width:24,height:24)
+        let neighbor = icon.offsetBy(dx:100,dy:0)
+        var rawHits = 0, assistedHits = 0
+        for d in stride(from:-36,through:36,by:6) {
+            let gaze = CGPoint(x:312+d,y:312)
+            if icon.contains(gaze) { rawHits += 1 }
+            if WingSelection.smallTarget([icon,neighbor],to:gaze,grid:grid) == 0 { assistedHits += 1 }
+        }
+        precondition(assistedHits == 13 && assistedHits > rawHits)
+        print("24pt icon offset sweep: direct",rawHits,"assisted",assistedHits,"of 13")
+        for blockers in [[icon,icon],[icon,icon.offsetBy(dx:22,dy:0)],
+                         [icon,icon.offsetBy(dx:48,dy:0)],[icon,CGRect.zero],
+                         [icon.insetBy(dx:-12,dy:-12)],Array(repeating:icon,count:33)] {
+            precondition(WingSelection.smallTarget(blockers,to:CGPoint(x:336,y:312),grid:grid) == nil)
+        }
+        precondition(WingSelection.smallTarget([icon],to:CGPoint(x:349,y:312),grid:grid) == nil)
+        let far = icon.offsetBy(dx:250,dy:0)
+        let nearMiss = CGPoint(x:380,y:312)
+        precondition(WingSelection.smallTarget([icon,far],to:nearMiss,grid:grid) == 0)
+        precondition(WingSelection.smallTarget([icon,far,icon.offsetBy(dx:0,dy:100)],to:nearMiss,grid:grid) == nil)
+        precondition(WingSelection.smallTarget([icon,far],to:CGPoint(x:397,y:312),grid:grid) == nil)
         let first = CGRect(x: 480,y: 420,width: 60,height: 60)
         let second = first.offsetBy(dx: 100,dy: 0)
         func pick(_ x: Double, _ y: Double = 450) -> Int? {

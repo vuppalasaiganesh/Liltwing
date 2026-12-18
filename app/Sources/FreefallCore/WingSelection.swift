@@ -30,6 +30,27 @@ public enum WingSelection {
         return perform(fresh)
     }
 
+    /// Local assist for 12–44 point controls. Rank every sibling, even
+    /// disabled or blocked ones. A tie, overlap or incomplete layout abstains.
+    public static func smallTarget(_ frames: [CGRect], to gaze: CGPoint, grid: CGRect) -> Int? {
+        guard frames.count <= 32, frames.allSatisfy({ !$0.isEmpty && !$0.isInfinite && !$0.isNull }),
+              let i = nearest(frames,to:gaze,grid:grid) else { return nil }
+        let r = frames[i]
+        guard grid.contains(r), (12...44).contains(r.width), (12...44).contains(r.height),
+              !frames.indices.contains(where:{ $0 != i && frames[$0].intersects(r) }) else { return nil }
+        let dx = max(0,r.minX-gaze.x,gaze.x-r.maxX)
+        let dy = max(0,r.minY-gaze.y,gaze.y-r.maxY)
+        if hypot(dx,dy) <= 24 { return i }
+        // A wider capture area is reserved for sparse groups. Keep the
+        // display-relative cap in nearest, and leave a full guard band
+        // around every other sibling, including unavailable actions.
+        guard frames.count > 1, hypot(dx,dy) <= 72,
+              !frames.indices.contains(where: {
+                  $0 != i && r.insetBy(dx:-160,dy:-160).intersects(frames[$0])
+              }) else { return nil }
+        return i
+    }
+
     /// Distances in display points. Include blocked controls in ranking so that
     /// looking at one cannot redirect the action to a more distant allowed one.
     public static func nearest(_ frames: [CGRect], to gaze: CGPoint, grid: CGRect) -> Int? {
@@ -129,6 +150,11 @@ public struct WingHit {
               ["https","http"].contains(scheme), u.host?.isEmpty == false,
               u.user == nil, u.password == nil else { return false }
         return sensitive.isDisjoint(with: LiltwingTurns.words(u.path + " " + (u.query ?? "") + " " + (u.fragment ?? "")).split(separator:" ").map(String.init))
+    }
+    public static func emptyGroup(_ path: [Self]) -> Bool {
+        path.first?.role == "AXGroup" && path.last?.role == "AXWindow" &&
+        path.allSatisfy { !$0.pressable && !$0.protected && !excluded.contains($0.subrole) &&
+            ["AXGroup","AXWebArea","AXScrollArea","AXSplitGroup","AXWindow"].contains($0.role) }
     }
     public static func permitsApp(_ app: String) -> Bool {
         !app.isEmpty && !["dev.liltwing.mac","com.apple.systempreferences","com.apple.SecurityAgent",

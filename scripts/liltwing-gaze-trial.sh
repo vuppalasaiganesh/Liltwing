@@ -2,8 +2,8 @@
 # Standalone camera preview, isolated from normal preferences and the backend.
 set -eu
 case "${1:-}" in
-    ""|--eyes-only) ;;
-    *) echo "Usage: $0 [--eyes-only]" >&2; exit 2 ;;
+    ""|--eyes-only|--targets) ;;
+    *) echo "Usage: $0 [--eyes-only|--targets]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../app"
 mkdir -p .build/cache

@@ -46,6 +46,27 @@ import FreefallClient
 
     @objc func clicked(_ button: NSButton) { nativeHits.append(button.title) }
 
+    // Replay a near miss 16 points outside the control and the same
+    // speech/pinch token rules as the pointer. No global input.
+    func replay(_ frames: [CGRect], index: Int) -> Int? {
+        let r = frames[index]
+        let gaze = CGPoint(x:r.midX,y:r.maxY+16)
+        guard let chosen = WingSelection.smallTarget(frames,to:gaze,grid:CGRect(x:0,y:0,width:960,height:640)) else { return nil }
+        var dwell = WingDwell(), pinch = WingPinch(), intent = WingIntent()
+        let id = UUID()
+        for tick in 0...8 { dwell.observe(id,now:Double(tick)/10) }
+        let via: WingIntent.Input = index == 0 ? .voice : .pinch
+        if via == .voice {
+            guard WingSelection.voice("click that"),dwell.speechTicket(now:0.8) != nil else { return nil }
+        } else {
+            for ratio in [1.0,0.1,0.1] { if pinch.update(ratio) { return nil } }
+            guard pinch.update(0.1) else { return nil }
+        }
+        guard let token = dwell.ticket, intent.confirm(token,via:via,repeatRequired:false,now:0.8),
+              dwell.consume(token,now:0.8), !dwell.consume(token,now:0.9) else { return nil }
+        return chosen
+    }
+
     func run() async throws {
         print("AppKit ready")
         // Vision can take tens of seconds on first launch. Keep the test
@@ -70,6 +91,21 @@ import FreefallClient
             check(nativeHits == (i < 2 ? before+[name] : before) && (candidate != nil) == (i < 2),"AppKit "+name)
         }
         view.subviews.forEach { $0.removeFromSuperview() }
+        let icons = ["Search","Next page"].enumerated().map { i,name in
+            let b = NSButton(title:name,target:self,action:#selector(clicked))
+            b.image = NSImage(systemSymbolName:i == 0 ? "magnifyingglass" : "arrow.right",accessibilityDescription:name)
+            b.imagePosition = .imageOnly
+            b.frame = NSRect(x:300+100*i,y:240,width:24,height:24)
+            view.addSubview(b)
+            return b
+        }
+        for i in icons.indices {
+            let before = nativeHits
+            if let j = replay(icons.map { $0.frame },index:i) { _ = icons[j].accessibilityPerformPress() }
+            try await Task.sleep(for:.milliseconds(200))
+            check(nativeHits == before + [icons[i].title],"AppKit 24pt " + (i == 0 ? "voice" : "pinch"))
+        }
+        icons.forEach { $0.removeFromSuperview() }
         view.addSubview(web)
         web.navigationDelegate = self
         for file in ["index","canvas"] {
@@ -85,6 +121,18 @@ import FreefallClient
                 for (i,name) in ["Search","Read guide","Next page"].enumerated() {
                     let point = try await coordinates("document.querySelector('main').children[\(i)]",0.5,0.5)
                     try await press(point,expected:name,count:i+1)
+                }
+                let labels = ["Search","Next page"]
+                var frames = [CGRect]()
+                for i in labels.indices {
+                    let element = "document.querySelectorAll('.small-icon')[\(i)]"
+                    let a = try await coordinates(element,0,0)
+                    let b = try await coordinates(element,1,1)
+                    frames.append(CGRect(x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y))
+                }
+                for i in labels.indices {
+                    guard let j = replay(frames,index:i) else { check(false,"WebKit small target"); continue }
+                    try await press(CGPoint(x:frames[j].midX,y:frames[j].midY),expected:labels[i],count:i+4)
                 }
             } else {
                 for (i,name) in ["Search","Rectangle","Delete"].enumerated() {

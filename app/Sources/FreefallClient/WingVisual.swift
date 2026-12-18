@@ -75,25 +75,34 @@ public struct WingVisual: Equatable {
 
     public static func detect(_ image: CGImage, in crop: CGRect, gaze: CGPoint) -> Self? {
         guard crop.width > 0, crop.height > 0, crop.contains(gaze) else { return nil }
-        let text = VNRecognizeTextRequest()
-        text.recognitionLevel = .accurate
-        text.usesLanguageCorrection = false
-        text.recognitionLanguages = ["en-US"]
-        let rectangles = VNDetectRectanglesRequest()
-        rectangles.minimumAspectRatio = 0.1
-        rectangles.minimumConfidence = 0.8
-        rectangles.minimumSize = 0.055
-        rectangles.quadratureTolerance = 8
-        rectangles.maximumObservations = 16
-        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-        do { try handler.perform([text,rectangles]) } catch {
-            #if DEBUG
-            let failure = error as NSError
-            print("Vision request failed",failure.domain,failure.code)
-            #endif
-            return nil
+        // Some macOS installations fail to load the current accurate OCR
+        // reader. Retry with a fresh request and the prior accurate reader.
+        // An OCR error must never masquerade as a control without a label.
+        func read(_ revision: Int) throws -> ([VNRecognizedTextObservation],[VNRectangleObservation])? {
+            let text = VNRecognizeTextRequest()
+            text.revision = revision
+            text.recognitionLevel = .accurate
+            text.usesLanguageCorrection = false
+            text.recognitionLanguages = ["en-US"]
+            let rectangles = VNDetectRectanglesRequest()
+            rectangles.minimumAspectRatio = 0.1
+            rectangles.minimumConfidence = 0.8
+            rectangles.minimumSize = 0.055
+            rectangles.quadratureTolerance = 8
+            rectangles.maximumObservations = 16
+            try VNImageRequestHandler(cgImage:image,orientation:.up).perform([text,rectangles])
+            guard let lines = text.results, let boxes = rectangles.results else { return nil }
+            return (lines,boxes)
         }
-        guard let lines = text.results, let rects = rectangles.results else { return nil }
+        let normal = VNRecognizeTextRequest.defaultRevision
+        let result: ([VNRecognizedTextObservation],[VNRectangleObservation])?
+        do { result = try read(normal) }
+        catch {
+            let fallback = VNRecognizeTextRequestRevision2
+            guard normal != fallback, VNRecognizeTextRequest.supportedRevisions.contains(fallback) else { return nil }
+            result = try? read(fallback)
+        }
+        guard let (lines,rects) = result else { return nil }
         let labels = lines.map { line -> Label in
             let best = line.topCandidates(1).first
             return Label(text:best?.string ?? "",confidence:best?.confidence ?? 0,

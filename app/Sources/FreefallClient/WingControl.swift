@@ -42,6 +42,10 @@ public struct WingControl {
     }
 
     public static func resolve(gaze: CGPoint, grid: CGRect) -> Self? {
+        resolve(gaze:gaze,grid:grid,directOnly:false)
+    }
+
+    private static func resolve(gaze: CGPoint, grid: CGRect, directOnly: Bool) -> Self? {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
               let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let pid = app.processIdentifier
@@ -93,8 +97,35 @@ public struct WingControl {
             let control = Self(frame: frame,name: hit.name,window: window,button: node,match: hit,web: web,pid: pid)
             return control.visible() ? control : nil
         }
-        // Only snap empty toolbar space or calculator background. Never redirect
-        // a blocked, unlabelled, ambiguous or web hit to an adjacent control.
+        guard !directOnly else { return nil }
+        // Only empty group space may acquire a small sibling. Never redirect
+        // text, images, blocked controls or an unknown hit. Re-hit the center
+        // through the full direct path, including label and URL checks.
+        if let group = nodes.first, group.role == "AXGroup", bundle != "com.apple.calculator",
+           WingHit.emptyGroup(path),
+           WingHit.permitsApp(bundle) {
+            var count: CFIndex = 0
+            guard AXUIElementGetAttributeValueCount(group.element,kAXChildrenAttribute as CFString,&count) == .success,
+                  count > 0, count <= 32 else { return nil }
+            let children = group.children
+            guard children.count == count else { return nil }
+            var frames: [CGRect] = []
+            for child in children {
+                guard ProcessInfo.processInfo.systemUptime < limit, let frame = child.frame else { return nil }
+                frames.append(frame)
+            }
+            guard let i = WingSelection.smallTarget(frames,to:gaze,grid:grid),
+                  ["AXButton","AXLink"].contains(children[i].role),
+                  ProcessInfo.processInfo.systemUptime < limit else { return nil }
+            let r = frames[i]
+            guard let hit = resolve(gaze:CGPoint(x:r.midX,y:r.midY),grid:grid,directOnly:true),
+                  !hit.repeatRequired, hit.pid == pid, hit.frame == r,
+                  CFEqual(hit.window.element,window.element), CFEqual(hit.button.element,children[i].element),
+                  (web == nil && hit.web == nil) || (web != nil && hit.web != nil && CFEqual(web?.element,hit.web?.element))
+            else { return nil }
+            return hit
+        }
+        // Existing restricted toolbar and calculator fallback.
         let calc = bundle == "com.apple.calculator"
         guard WingSelection.apps.contains(bundle), web == nil,
               calc || path.contains(where: { $0.role == "AXToolbar" }),
