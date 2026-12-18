@@ -106,6 +106,32 @@ import CoreGraphics
         let target = CGPoint(x:(position.x+0.5)*400,y:(position.y+0.5)*300)
         precondition(WingSelection.nearest([first,second],to:target,grid:grid) == 1)
         precondition(WingSelection.permits(app:"com.apple.calculator",name:"7",toolbar:false))
+        // End-to-end replay through the same projection, ranking and dwell
+        // rules as the small-icon trial, including delayed speech and pinch.
+        for voice in [true,false] {
+            var focus = WingFixation(), gate = WingDwell(), gesture = WingPinch()
+            let icon = CGRect(x:588,y:438,width:24,height:24)
+            let layout = [icon,icon.offsetBy(dx:400,dy:0)]
+            var spoken: UUID?
+            var fired = 0
+            for i in 0...21 {
+                let t = Double(i)/8
+                let jitter = [0.0,0.002,-0.002,0.001,-0.001][i%5]
+                let eye = WingEyes(0.5+jitter,0,0.5,0.5,0.3)
+                let position = focus.update(eye,model:model,at:t)
+                let choice = position.flatMap { pos in
+                    WingSelection.smallTarget(layout,to:CGPoint(x:(pos.x+0.5)*400,y:(pos.y+0.5)*300),grid:grid)
+                }
+                gate.observe(choice == 0 ? id : nil,now:t)
+                if voice {
+                    if i == 12 { spoken = gate.speechTicket(now:t) }
+                    if i == 20 && WingSelection.voice("click that") && gate.consume(spoken,now:t) { fired += 1 }
+                } else if let ticket = gate.ticket {
+                    if gesture.update(0.1) && gate.consume(ticket,now:t) { fired += 1 }
+                } else { gesture.prepare(choice == nil ? nil : 1) }
+            }
+            precondition(fired == 1)
+        }
         for voiceFirst in [true,false] {
             var gate = ready(), pinch = WingPinch()
             let recorded = gate.ticket

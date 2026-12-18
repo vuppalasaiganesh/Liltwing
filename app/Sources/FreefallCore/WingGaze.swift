@@ -167,6 +167,10 @@ public struct WingGaze {
               abs(abs(point.x - 1) - 0.5) > 0.08, abs(abs(point.y - 1) - 0.5) > 0.08 else { return nil }
         return 3 * Int(point.y.rounded()) + Int(point.x.rounded())
     }
+    fileprivate func usable(_ eye: WingEyes) -> Bool {
+        eye.x.isFinite && eye.y.isFinite && eye.near(center) &&
+            height.available(eye) && height.value(eye).isFinite
+    }
     /// Fractional tile coordinates. Centers run from zero to two.
     public func position(_ sample: WingEyes) -> CGPoint? {
         guard sample.near(center), height.available(sample) else { return nil }
@@ -181,8 +185,45 @@ public struct WingGaze {
     }
 }
 
+/// Match calibration by first taking the median of fresh eye measurements.
+/// A second, shorter window detects a change of fixation. Never carry a
+/// position across a blink, head movement or camera gap.
+public struct WingFixation {
+    private var history: [(Double,WingEyes)] = []
+    public init() {}
+    public mutating func update(_ eye: WingEyes?, model: WingGaze, at time: Double) -> CGPoint? {
+        guard let eye, time.isFinite, model.usable(eye) else { history = []; return nil }
+        if let last = history.last?.0, time <= last || time-last >= 0.45 { history = [] }
+        history.removeAll { time-$0.0 > 1.25 }
+        history.append((time,eye))
+        if history.count > 9 { history.removeFirst() }
+        guard history.count >= 5,
+              let sample = WingEyes.median(history.map { $0.1 }),
+              let point = model.position(sample),
+              let recent = WingEyes.median(history.suffix(3).map { $0.1 }),
+              let current = model.position(recent) else { return nil }
+        if hypot(current.x-point.x,current.y-point.y) >= 0.45 {
+            history = Array(history.suffix(3))
+            return nil
+        }
+        // A sudden long jump must cancel the existing highlight immediately.
+        guard let raw = model.position(eye),
+              hypot(raw.x-point.x,raw.y-point.y) < 0.75 else { return nil }
+        return point
+    }
+}
+
 public struct WingPinch {
     private var armed = false
+    public var isArmed: Bool { armed }
+
+    /// During dwell only remember an open hand. Never accumulate closed
+    /// frames before the highlight is ready or across a change of target.
+    public mutating func prepare(_ ratio: Double?, model: WingPinchModel? = nil) {
+        self = Self()
+        _ = update(ratio,model:model)
+    }
+
     private var count = 0
     public init() {}
     /// Require a visible spread first. Tracking loss disarms until a new spread.

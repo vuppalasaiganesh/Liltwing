@@ -16,6 +16,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var reference: WingEyes?
     @Published var poseHint = ""
     private var retried = Set<Int>()
+    private var focus = WingFixation()
     private var model: WingGaze?
     private var pinch = WingPinch()
     private var palm = WingPalm()
@@ -37,6 +38,10 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var iconDwell = WingDwell()
     private let iconIDs = (0..<9).map { _ in UUID() }
     private var acquired = false, observed = false
+    private var iconFrames = 0, focusedFrames = 0, nearbyFrames = 0
+    private var sensorPinch = WingPinch()
+    @Published var gazePoint: CGPoint?
+    @Published var cue = ""
     private var iconRound = 0, iconHits = 0
     private let iconOrder = [4,2,6,4]
     @Published var iconGoal: Int?
@@ -51,7 +56,11 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     private var firstFrame = true
     private var handFrames = 0, spreadFrames = 0, closedFrames = 0
     private func report() {
-        counts = eyesOnlyTrial ? "Camera only • Keep your head still" : "Pinches \(gestures) • Voice clicks \(spoken)"
+        if targetTrial {
+            counts = "Voice check \(spoken) • Pinch check \(gestures)"
+        } else {
+            counts = eyesOnlyTrial ? "Camera only • Keep your head still" : "Pinches \(gestures) • Voice clicks \(spoken)"
+        }
         print(counts)
         fflush(stdout)
     }
@@ -140,7 +149,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             counts = "Follow the instructions in the center. Lower your hand for the dots."
         }
         if targetTrial {
-            prompt = "Start camera test • Follow dots, then select yellow icons"
+            prompt = "Start camera test • Check voice and pinch, then follow dots"
             counts = "Local speech and camera • No desktop input"
         }
         if eyesOnlyTrial {
@@ -167,6 +176,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) { if active && pointer == nil { stop() } }
     func stop(_ reason: String = "Camera off") {
         commands.stop()
+        focus = WingFixation(); gazePoint = nil; cue = ""; sensorPinch = WingPinch()
         iconGoal = nil; iconRound = 0; iconHits = 0; iconDwell = WingDwell()
         preflight = false
         voiceCheck = false
@@ -225,7 +235,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             gestures = 0; spoken = 0; trialPinch = WingPinch()
             handFrames = 0; spreadFrames = 0; closedFrames = 0
             learning = !eyesOnly && !eyesOnlyTrial && !targetTrial
-            voiceCheck = voice && !targetTrial
+            voiceCheck = voice
             secondPhrase = false; phraseCount = 0; handTestArmed = false
             print("Camera model",WingLandmarks.bundled ? "MobileGaze S0 + MediaPipe" : "Vision","voice enabled",voice)
             if voice {
@@ -251,7 +261,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         active = true
         tested = 0; hits = 0; rejected = 0; score = ""
         firstFrame = true
-        preflight = trial && !eyesOnly && !eyesOnlyTrial && !targetTrial
+        preflight = trial && !eyesOnly && !eyesOnlyTrial
         target = preflight ? nil : 4
         prompt = preflight ? "Starting camera…" : "Look straight at the center dot and hold your head still"
         let id = sessionID
@@ -273,39 +283,31 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
     // is never used to rank frames, issue a ticket or resolve an input.
     private func beginIcon() {
         acquired = false; observed = false
+        iconFrames = 0; focusedFrames = 0; nearbyFrames = 0
+        focus = WingFixation(); sensorPinch = WingPinch(); gazePoint = nil; cue = "Look here"
         iconGoal = iconOrder[iconRound]; live = nil; samples = []
         start = now; iconDwell = WingDwell(); pinch = WingPinch()
-        prompt = iconRound.isMultiple(of:2) ? "Look at yellow • When teal say “click that”" :
-            "Look at yellow • When teal spread, then pinch and hold"
+        prompt = "Round \(iconRound+1)/4 • Look at yellow and follow its cue"
         print("Icon round",iconRound+1); fflush(stdout)
     }
     private func recordIcon(_ token: UUID?,via: WingIntent.Input) {
         guard let iconGoal, iconRound.isMultiple(of:2) == (via == .voice) else { return }
         observed = true
-        guard let live,
-              iconDwell.consume(token,now:now) else { return }
+        guard let live, iconDwell.consume(token,now:now) else {
+            print("Icon input rejected",token == nil ? "no highlight at onset" : "highlight changed or expired")
+            fflush(stdout)
+            return
+        }
         if live == iconGoal { iconHits += 1 }
         finishIcon(live == iconGoal ? "correct" : "wrong")
     }
     private func finishIcon(_ result:String) {
+        print("Frames total / stable / near",iconFrames,focusedFrames,nearbyFrames)
         print("Icon",iconRound.isMultiple(of:2) ? "voice" : "pinch",result,"highlighted",acquired,"input",observed); fflush(stdout)
         iconRound += 1
         if iconRound < iconOrder.count { beginIcon(); return }
         score += " • Icons \(iconHits)/4"
         stop("Icon trial complete • Camera off")
-    }
-    /// Use the same gaze filter in the inert trial and the desktop path.
-    /// Reject stale or displaced samples before issuing any highlight.
-    private func fixation(_ eyes: WingEyes, model: WingGaze) -> CGPoint? {
-        guard let raw = model.position(eyes) else { samples = []; return nil }
-        samples.append(eyes)
-        if samples.count > 5 { samples.removeFirst() }
-        guard samples.count >= 3, let median = WingEyes.median(samples),
-              let pos = model.position(median) else { return nil }
-        guard hypot(pos.x-raw.x,pos.y-raw.y) < 0.32 else {
-            samples = [eyes]; return nil
-        }
-        return pos
     }
     private func tick(_ eyes: WingEyes?, _ ratio: Double?, _ extensions: [Double], _ captured: Double) {
         let t = now
@@ -315,7 +317,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         if trial {
             if t - captured > 0.45 {
                 trialPinch = WingPinch(); handTestArmed = false
-                if iconGoal != nil { iconDwell.observe(nil,now:t); live = nil; pinch = WingPinch(); samples = [] }
+                if iconGoal != nil { focus = WingFixation(); gazePoint = nil; cue = ""; sensorPinch = WingPinch(); iconDwell.observe(nil,now:t); live = nil; pinch = WingPinch(); samples = [] }
                 return
             }
             let hand = ratio.map { $0 > 0.65 ? "Spread" : ($0 < 0.30 ? "Closed" : "Move fingers farther apart or together") } ?? "Show one hand closer to camera"
@@ -329,7 +331,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 let elapsed = t-start
                 let phrase = secondPhrase ? "select that" : "click that"
                 if spoken > phraseCount || elapsed >= 9 {
-                    if secondPhrase { voiceCheck = false }
+                    if secondPhrase || targetTrial { voiceCheck = false }
                     else { secondPhrase = true; phraseCount = spoken }
                     start = t
                 } else if elapsed < 5 {
@@ -363,8 +365,18 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                 if trialPinch.update(ratio,model:pinchModel) {
                     gestures += 1; handTestArmed = false; report()
                 }
+                if targetTrial && (gestures > 0 || t-start >= 12) {
+                    print("Input check • voice",spoken,"pinch",gestures); fflush(stdout)
+                    preflight = false; start = t; target = 4
+                    prompt = "Lower hand and look straight at the center dot"
+                    return
+                }
                 let left = max(0,12-Int(t-start))
                 let action = handTestArmed ? "Pinch and hold" : "Spread thumb and index finger"
+                if targetTrial {
+                    prompt = ratio == nil ? "Show one hand beside your face • \(left)s" : "\(action) • \(left)s"
+                    return
+                }
                 prompt = gestures >= 2 ? "Lower hand. Follow dots in \(left)s." : "\(action) • \(gestures)/2 • \(left)s"
                 if left > 0 { return }
                 preflight = false; start = t; target = 4
@@ -465,12 +477,20 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             return
         }
         if iconGoal != nil {
-            if t-start >= 12 { finishIcon("timeout"); return }
+            iconFrames += 1
+            if !iconRound.isMultiple(of:2), sensorPinch.update(ratio) { observed = true }
+            if t-start >= 15 { finishIcon("timeout"); return }
+            gazePoint = nil; cue = "Look here"
             guard let eyes, let model, let window else {
-                iconDwell.observe(nil,now:t); live = nil; pinch = WingPinch(); samples = []; return
+                cue = "Face the camera"
+                focus = WingFixation(); iconDwell.observe(nil,now:t); live = nil; pinch = WingPinch(); samples = []; return
+            }
+            if let reference {
+                let hint = eyes.poseHint(relativeTo:reference)
+                if !hint.isEmpty { cue = hint }
             }
             var choice: Int?
-            if let pos = fixation(eyes,model:model) {
+            if let pos = focus.update(eyes,model:model,at:captured) {
                 let size = window.contentLayoutRect.size
                 let grid = CGRect(origin:.zero,size:size)
                 let dx = (size.width-36)/3, dy = (size.height-103)/3
@@ -480,13 +500,27 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
                     return CGRect(x:x-12,y:y-12,width:24,height:24)
                 }
                 let point = CGPoint(x:18+(pos.x+0.5)*dx,y:85+(pos.y+0.5)*dy)
+                gazePoint = point
+                focusedFrames += 1
                 choice = WingSelection.smallTarget(frames,to:point,grid:grid)
+                if choice != nil { nearbyFrames += 1 }
             }
             iconDwell.observe(choice.map { iconIDs[$0] },now:t)
             live = iconDwell.ticket == nil ? nil : choice
             if iconDwell.ticket != nil { acquired = true }
-            if pinch.update(ratio) { recordIcon(iconDwell.ticket,via:.pinch) }
-            if iconDwell.ticket == nil { pinch = WingPinch() }
+            if choice == iconGoal {
+                cue = "Hold gaze"
+                if live != nil {
+                    if iconRound.isMultiple(of:2) {
+                        if iconDwell.speechTicket(now:t) != nil { cue = "Say “click that”" }
+                    } else {
+                        cue = ratio == nil ? "Show hand" : (pinch.isArmed ? "Pinch and hold" : "Spread fingers")
+                    }
+                }
+            }
+            if let ticket = iconDwell.ticket {
+                if pinch.update(ratio) { recordIcon(ticket,via:.pinch) }
+            } else { pinch.prepare(choice == nil ? nil : ratio) }
             return
         }
         if learning { trainFrame(ratio, at: t); return }
@@ -494,9 +528,9 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             guard let window, let screen = NSScreen.screens.first else { close(); return }
             if palm.update(spread: ratio, extensions: extensions) { close(); return }
             guard let eyes, t - captured < 0.45 else {
-                samples = []; pointer.update(nil, ratio: nil, captured: captured); return
+                focus = WingFixation(); samples = []; pointer.update(nil, ratio: nil, captured: captured); return
             }
-            guard let model, let pos = fixation(eyes,model:model) else {
+            guard let model, let pos = focus.update(eyes,model:model,at:captured) else {
                 pointer.update(nil, ratio: nil, captured: captured); return
             }
             // Map the measured grid centers to Quartz points, including the header and padding.
@@ -560,7 +594,12 @@ private struct WingGrid: View {
                     }
                 }
             }
-        }.padding(24).background(Color.black).foregroundStyle(.white).preferredColorScheme(.dark)
+        }.padding(24).overlay(alignment:.topLeading) {
+            if let point = lab.gazePoint {
+                Circle().stroke(.cyan,lineWidth:2).frame(width:18,height:18)
+                    .position(point).allowsHitTesting(false)
+            }
+        }.background(Color.black).foregroundStyle(.white).preferredColorScheme(.dark)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in lab.stop() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in lab.stop() }
     }
@@ -571,6 +610,9 @@ private struct WingGrid: View {
                 Image(systemName:id.isMultiple(of:2) ? "magnifyingglass" : "arrow.right")
                     .frame(width:24,height:24).background(id == goal ? Color.yellow : Color.gray)
                     .foregroundStyle(.black)
+                    .overlay {
+                        if id == goal { Text(lab.cue).font(.headline).fixedSize().offset(y:32) }
+                    }
             } else if lab.trial && lab.active && lab.target == nil && !lab.calibrated && id == 4 {
                 Text(lab.prompt).multilineTextAlignment(.center).font(.title2).padding(12)
             } else if lab.target == id {

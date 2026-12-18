@@ -80,6 +80,39 @@ import Foundation
             precondition(unequal.region(asymmetric(4,0.0045*direction)) == nil)
             precondition(unequal.position(asymmetric(7,0.01*direction)) == nil)
         }
+        var focus = WingFixation()
+        let center = points[4], right = points[5]
+        for i in 0..<4 { precondition(focus.update(center,model:fit,at:Double(i)*0.12) == nil) }
+        precondition(focus.update(center,model:fit,at:0.48) != nil)
+        // A transient spike must cancel the current frame but not poison
+        // the next median. Sustained movements must acquire a new target.
+        precondition(focus.update(right,model:fit,at:0.60) == nil)
+        precondition(focus.update(center,model:fit,at:0.72) != nil)
+        precondition(focus.update(right,model:fit,at:0.84) == nil)
+        precondition(focus.update(right,model:fit,at:0.96) == nil)
+        _ = focus.update(right,model:fit,at:1.08)
+        precondition((focus.update(right,model:fit,at:1.20)?.x ?? 0) > 1.9)
+        precondition(focus.update(right,model:fit,at:1.80) == nil)
+        precondition(focus.update(nil,model:fit,at:1.90) == nil)
+        precondition(focus.update(eye(0,0,0.7),model:fit,at:2) == nil)
+        precondition(focus.update(eye(0,0),model:fit,at:.nan) == nil)
+        var stable = WingFixation()
+        for i in 0..<20 {
+            let jitter = [0.0,0.37,-0.37,0,0][i%5]
+            let guess = stable.update(eye(jitter,0),model:fit,at:Double(i)*0.125)
+            if i >= 4 { precondition(abs((guess?.x ?? 0)-1) < 0.01) }
+        }
+        var gesture = WingPinch()
+        precondition(!gesture.update(1) && gesture.isArmed)
+        precondition(!gesture.update(nil) && !gesture.isArmed)
+        gesture.prepare(1)
+        precondition(gesture.isArmed)
+        precondition(!gesture.update(0.1) && !gesture.update(0.1) && gesture.update(0.1))
+        gesture.prepare(1)
+        gesture.prepare(0.1)
+        precondition(!gesture.isArmed && !gesture.update(0.1))
+        gesture.prepare(nil)
+        precondition(!gesture.isArmed)
         var pinch = WingPinch()
         let sequence: [Double?] = [0,0,0,1,0,0,nil,0,0,0,1,0,0,0,0,0,0,1,0,0,0]
         precondition(sequence.indices.filter { pinch.update(sequence[$0]) } == [13,20])

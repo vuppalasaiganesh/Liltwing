@@ -197,7 +197,10 @@ final class WingPointer {
             }
             if pixel?.visual.learned != true { refreshOutline() }
         }
-        guard let ticket = dwell.ticket else { return }
+        guard let ticket = dwell.ticket else {
+            if candidate != nil || pixel?.visual.ready == true { pinch.prepare(ratio,model:pinchModel) }
+            return
+        }
         if pinch.update(ratio, model: pinchModel) { select(ticket, via: .pinch) }
     }
 
@@ -217,7 +220,8 @@ final class WingPointer {
             }
             outline.orderFrontRegardless()
             let waiting = dwell.ticket.map { intent.waiting($0,now: now) } ?? false
-            let instruction = waiting ? "Repeat to confirm" : (mic.running ? "Click that or pinch" : "Pinch")
+            let voiceReady = mic.running && dwell.speechTicket(now:now) != nil
+            let instruction = waiting ? "Repeat to confirm" : (voiceReady ? "Click that or pinch" : (pinch.isArmed ? "Pinch" : "Spread fingers"))
             status.stringValue = (mic.running ? "Cam + mic • " : "Cam • ") + instruction + " • " + (pixel == nil ? "" : "Visual • ") + name
         }
     }
