@@ -35,7 +35,28 @@ import FreefallCore
         }
         // Deliberately ambiguous and malformed packets cannot create selections.
         precondition(WingLandmarks.decode([]).eyes == nil)
-        var packet = [Float](repeating:0,count:1000)
+        var packet = [Float](repeating:0,count:1003)
+        // A valid face without a learned prediction must never fall back
+        // to iris coordinates. Exercise the wire order and radians exactly.
+        func face(_ i: Int,_ x: Float,_ y: Float) {
+            packet[2+2*i] = x
+            packet[3+2*i] = y
+        }
+        packet[0] = 1
+        face(234,0.3,0.5); face(454,0.7,0.5); face(168,0.5,0.5)
+        for (i,l,r,t,b,c) in [(Float(0.4),33,133,159,145,468),(Float(0.6),362,263,386,374,473)] {
+            face(l,i-0.04,0.5); face(r,i+0.04,0.5)
+            face(t,i,0.48); face(b,i,0.52); face(c,i,0.5)
+        }
+        precondition(WingLandmarks.decode(packet).eyes == nil)
+        packet[1000] = 1; packet[1001] = 0.125; packet[1002] = -0.25
+        let gaze = WingLandmarks.decode(packet).eyes
+        precondition(gaze?.x == 0.125 && gaze?.y == -0.25)
+        packet[1002] = 1.6
+        precondition(WingLandmarks.decode(packet).eyes == nil)
+        packet[1002] = 0; packet[0] = 2
+        precondition(WingLandmarks.decode(packet).eyes == nil)
+        packet[0] = 0
         packet[1] = 1
         func point(_ i: Int,_ x: Float,_ y: Float) {
             packet[958+2*i] = x

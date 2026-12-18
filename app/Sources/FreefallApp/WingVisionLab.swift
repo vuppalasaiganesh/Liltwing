@@ -215,7 +215,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
             learning = !eyesOnly && !eyesOnlyTrial
             voiceCheck = voice
             secondPhrase = false; phraseCount = 0; handTestArmed = false
-            print("Camera model",WingLandmarks.bundled ? "MediaPipe" : "Vision","voice enabled",voice)
+            print("Camera model",WingLandmarks.bundled ? "MobileGaze S0 + MediaPipe" : "Vision","voice enabled",voice)
             if voice {
                 commands.onEvent = { event in print("Speech",event.rawValue); fflush(stdout) }
                 do {

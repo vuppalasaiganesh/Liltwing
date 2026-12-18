@@ -16,8 +16,9 @@ codesign --verify --deep --strict "$out"
 if [ "$(uname -m)" = arm64 ] && [ "${LILTWING_MODELS:-1}" != 0 ]; then
     root="$out/Contents"
     "$root/MacOS/landmarks" "$root/Frameworks/libmediapipe.dylib" \
-        "$root/Resources/face.task" "$root/Resources/hand.task" </dev/null >"$out.ready"
+        "$root/Resources/face.task" "$root/Resources/hand.task" \
+        "$root/Frameworks/libonnxruntime.dylib" "$root/Resources/gaze.onnx" </dev/null >"$out.ready"
     test "$(od -An -tu1 "$out.ready" | tr -d ' ')" = 1
-    echo "Both landmark models loaded from the signed bundle."
+    echo "Face, hand and MobileGaze models loaded from the signed bundle."
 fi
 echo "Temporary client bundle passed signature and identity checks."

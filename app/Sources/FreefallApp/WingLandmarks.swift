@@ -14,7 +14,7 @@ final class WingLandmarks {
     private let input = Pipe(), output = Pipe()
     private let context = CIContext(options:[.cacheIntermediates:false])
     private var pixels = [UInt8](repeating:0,count:640*360*4)
-    private var reply = [Float](repeating:0,count:1000)
+    private var reply = [Float](repeating:0,count:1003)
     private let color = CGColorSpaceCreateDeviceRGB()
     private var first = true
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -26,7 +26,8 @@ final class WingLandmarks {
 
     init?(root: URL = WingLandmarks.contents) {
         worker.executableURL = root.appendingPathComponent("MacOS/landmarks")
-        worker.arguments = ["Frameworks/libmediapipe.dylib","Resources/face.task","Resources/hand.task"]
+        worker.arguments = ["Frameworks/libmediapipe.dylib","Resources/face.task","Resources/hand.task",
+                            "Frameworks/libonnxruntime.dylib","Resources/gaze.onnx"]
             .map { root.appendingPathComponent($0).path }
         worker.standardInput = input
         worker.standardOutput = output
@@ -84,7 +85,7 @@ final class WingLandmarks {
 
     static func decode(_ data: [Float]) -> Measurement {
         var result = Measurement()
-        guard data.count == 1000, data.allSatisfy({ $0.isFinite }) else { return result }
+        guard data.count == 1003, data.allSatisfy({ $0.isFinite }) else { return result }
         func p(_ i: Int, _ start: Int = 2) -> CGPoint {
             CGPoint(x:Double(data[start+2*i])*640,y:Double(data[start+2*i+1])*360)
         }
@@ -100,13 +101,15 @@ final class WingLandmarks {
             guard low-high > 0.09, (0.1...0.9).contains(x), y >= high, y <= low else { return nil }
             return (x,y,low-high,(y-high)/(low-high))
         }
-        if data[0] == 1, let a = eye(33,133,159,145,468), let b = eye(362,263,386,374,473),
+        if data[0] == 1, data[1000] == 1, abs(data[1001]) < 1.4, abs(data[1002]) < 1.4,
+           let a = eye(33,133,159,145,468), let b = eye(362,263,386,374,473),
            abs(a.0-b.0) < 0.32, abs(a.1-b.1) < 0.15 {
             let width = (p(454).x-p(234).x)/640
             let center = p(168)
             if (0.10...0.95).contains(width), (0...640).contains(center.x), (0...360).contains(center.y) {
-                result.eyes = WingEyes((a.0+b.0)/2,(a.1+b.1)/2,center.x/640,center.y/360,width,
-                                       opening:(a.2+b.2)/2,lidFraction:(a.3+b.3)/2)
+                // Use only learned yaw/pitch for the screen fit. Landmarks
+                // gate blinks and head movement, never supply a fallback angle.
+                result.eyes = WingEyes(Double(data[1001]),Double(data[1002]),center.x/640,center.y/360,width)
             }
         }
         if data[1] == 1 {

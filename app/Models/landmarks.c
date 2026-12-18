@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <dlfcn.h>
 #include <stdlib.h>
+#include "gaze.h"
 
 typedef struct {
     const char *buffer;
@@ -57,7 +58,7 @@ static void copy(Group group,int count,float *out) {
     }
 }
 int main(int argc,char **argv) {
-    if (argc!=4) return 1;
+    if (argc!=6) return 1;
     void *lib = dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if (!lib) return 2;
     LOAD(Create,MpFaceLandmarkerCreate);
@@ -77,6 +78,7 @@ int main(int argc,char **argv) {
     if (MpFaceLandmarkerCreate(&opt,&face,&error)) return 4;
     opt.base.path=argv[3];
     if (MpHandLandmarkerCreate(&opt,&hand,&error)) return 5;
+    if (!gaze_start(argv[4],argv[5])) return 12;
     // Exactly one frame in flight. No disk, camera, mic or network APIs.
     static uint8_t rgba[640*360*4];
     if (putchar(1)==EOF || fflush(stdout)) return 6;
@@ -87,14 +89,16 @@ int main(int argc,char **argv) {
         Result f={0},h={0};
         if (MpFaceLandmarkerDetectImage(face,image,NULL,&f,&error)) return 9;
         if (MpHandLandmarkerDetectImage(hand,image,NULL,&h,&error)) return 10;
-        float out[1000] = {f.first.count,h.second.count};
+        float out[1003] = {f.first.count,h.second.count};
         copy(f.first,478,out+2);
         copy(h.second,21,out+958);
+        if (f.first.count==1 && !gaze_predict(rgba,out+2,out+1000)) return 13;
         MpFaceLandmarkerCloseResult(&f);
         MpHandLandmarkerCloseResult(&h);
         MpImageFree(image);
         if (fwrite(out,sizeof(out),1,stdout)!=1 || fflush(stdout)) return 11;
     }
+    gaze_stop();
     MpHandLandmarkerClose(hand,&error);
     MpFaceLandmarkerClose(face,&error);
     return 0;

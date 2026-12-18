@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../app"
 mkdir -p .build/cache
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/cache"
 export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
-swift build --disable-sandbox --jobs 2 --product FreefallApp
+swift build --disable-sandbox --disable-index-store -Xswiftc -gnone --jobs 2 --product FreefallApp
 dir="$(mktemp -d "/private/tmp/liltwing-gaze.XXXXXXXX")"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$dir"' EXIT
 out="$dir/Liltwing Trial.app/Contents"
