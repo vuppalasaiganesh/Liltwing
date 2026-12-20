@@ -99,10 +99,11 @@ public struct WingReceipt {
 
 public struct WingUsage {
     public private(set) var timestamps: [Double]
-    public init(_ saved: [Double] = []) { timestamps = saved }
+    let day: Int, minute: Int
+    public init(_ saved: [Double] = [], day: Int = 95, minute: Int = 9) { timestamps = saved; self.day = day; self.minute = minute }
     public mutating func reserve(at now: Double) -> Bool {
         timestamps.removeAll { now - $0 >= 86400 }
-        guard timestamps.count < 95, timestamps.filter({ now - $0 < 60 }).count < 9 else { return false }
+        guard timestamps.count < day, timestamps.filter({ now - $0 < 60 }).count < minute else { return false }
         timestamps.append(now)
         return true
     }

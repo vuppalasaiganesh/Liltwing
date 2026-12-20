@@ -1773,7 +1773,9 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
     base_prefix = base_prefix or sys.base_prefix
     p = Path(prefix)
     if p.name == "python" and p.parent.name == "brain" and (p.parent / "manifest.json").exists():
-        origin = "bundled in Freefall.app"
+        # The app's own name (Freefall.app, Wing.app): .../X.app/Contents/Resources/brain/python
+        app = next((a.name for a in p.parents if a.suffix == ".app"), "Freefall.app")
+        origin = f"bundled in {app}"
     elif prefix != base_prefix:
         origin = f"venv {prefix}"
     elif p.name == "python" and (p.parent / "AppRun").is_file() and (p.parent / "usr/bin/freefall-linux").is_file():

@@ -212,7 +212,7 @@ struct SettingsView: View {
             brainSection
             Section(header: FormHeader("API keys")) {
                 Picker("Key", selection: $keyAccount) {
-                    ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
+                    ForEach(BrainLaunch.keyAccounts + ["GROQ_API_KEY"], id: \.self) { Text($0).font(T.mono) }
                 }
                 .onChange(of: keyAccount) { _, _ in
                     keyDraft = KeychainDraft()
@@ -352,8 +352,6 @@ struct SettingsView: View {
 
     @ViewState var microphoneList: [AudioInputDevice] = []
 
-    @ViewState private var wingKey = ""
-    @ViewState private var wingConsent = false
     var voice: some View {
         Form {
             Section(header: FormHeader("Wing • gaze and gestures")) {
@@ -361,25 +359,23 @@ struct SettingsView: View {
                 Button("Open gaze lab") { state.visionLab.open(state) }
                     .disabled(state.wingActive || state.live || state.listening)
             }
-            Section(header: FormHeader("Wing • hands-free preview")) {
-                Text("Local English recognition checks for “Hey Wing”. Groq receives command audio and follow-ups for 30 seconds. ChatGPT receives requests and screen context. Nearby voices can give commands.")
-                SecureField("Groq Free API key", text: $wingKey)
-                Toggle("I verified the Groq Free plan and agree to this sharing", isOn: $wingConsent)
-                    .disabled(state.wingActive)
-                HStack {
-                    Button("Save in Keychain") {
-                        let key = wingKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                        wingKey = ""
-                        state.wingMessage = key.hasPrefix("gsk_") && KeychainStore.save(key, account: LiltwingGroq.account)
-                            ? "Key saved. Start to test." : "Key not saved."
-                    }.disabled(!wingConsent || wingKey.isEmpty || state.wingActive)
-                    Button(state.wingActive ? "Stop hands-free" : "Start hands-free") {
-                        if state.wingActive { state.wing.disable() } else { state.wing.enable() }
-                    }.disabled(!state.wingActive && !wingConsent)
+            Section(header: FormHeader("Hey Wing • hands-free")) {
+                Text("Say “Hey Wing”, then your request. The Mac listens for the name on its own. After it hears the name, the request goes to the speech service below, then to the model you picked under Model, like push-to-talk. Follow-ups need no wake word for 30 seconds. Nearby voices can give commands too.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+                Picker("Speech service", selection: Binding(
+                    get: { WingTranscriber(rawValue: state.defaults.string(forKey: "wingTranscriber") ?? "") ?? .auto },
+                    set: { state.defaults.set($0.rawValue, forKey: "wingTranscriber"); if state.wingActive { state.wing.disable("Speech service changed. Start again.") } })) {
+                    ForEach(WingTranscriber.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Button("Remove Groq key", role: .destructive) {
-                    state.wing.disable()
-                    state.wingMessage = KeychainStore.delete(account: LiltwingGroq.account) ? "Groq key removed." : "No key removed."
+                Text("Automatic uses the key of the model you picked (Gemini, OpenAI or Groq), then any saved key, then this Mac's own recognizer, which needs no key and keeps your voice on the Mac. Keys are the ones saved in Settings > Keys.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+                HStack {
+                    Button(state.wingActive ? "Stop Hey Wing" : "Start Hey Wing") {
+                        if state.wingActive { state.wing.disable() } else { state.wing.enable() }
+                    }
+                    Toggle("Start Hey Wing when Wing opens", isOn: Binding(
+                        get: { state.defaults.bool(forKey: "wingAutoStart") },
+                        set: { state.defaults.set($0, forKey: "wingAutoStart") }))
                 }
                 Text("Say “Wing stop” to interrupt. In Codex, “send it” needs a verified draft and a second “confirm send”. Voice is not identity verification.")
                     .font(T.callout).foregroundStyle(P.ink2)
