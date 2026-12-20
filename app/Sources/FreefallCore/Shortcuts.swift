@@ -196,7 +196,9 @@ public final class KeyPresence {
 
     public func has(_ account: String) -> Bool {
         let t = now()
-        if let hit = seen[account], t.timeIntervalSince(hit.at) < ttl, t >= hit.at { return hit.saved }
+        // Compare with `<` only: on the macOS 27.3 SDK `Date >=` is back-deployed and
+        // weakly imported, and macOS 27.2 does not export it (#1167).
+        if let hit = seen[account], t.timeIntervalSince(hit.at) < ttl, !(t < hit.at) { return hit.saved }
         let saved = lookup(account)
         seen[account] = (saved, t)
         return saved
@@ -293,7 +295,7 @@ public enum ShortcutRules {
     /// The same rules against every other Freefall shortcut (talk, stop, open).
     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
-            return Conflict(message: "\(s.display) is already a Freefall shortcut. Each one needs its own keys.", blocking: true)
+            return Conflict(message: "\(s.display) is already a Wing shortcut. Each one needs its own keys.", blocking: true)
         }
         return conflict(s, other: nil)
     }

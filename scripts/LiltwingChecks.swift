@@ -4,7 +4,7 @@ import Foundation
 @main struct LiltwingTests {
     func noWakeNoCloud() {
         var t = LiltwingTurns()
-        for phrase in ["", "open Safari", "they said hey Liltwing", "hey wing", "send it", "Hey Jarvis"] {
+        for phrase in ["", "open Safari", "they said hey Wing", "hey win", "send it", "Hey Jarvis"] {
             precondition(t.evaluate(phrase, now: 1) == .ignore)
         }
     }
@@ -14,7 +14,7 @@ import Foundation
         precondition(t.evaluate("Hey Lilt Wing, open Safari.", now: 1) == .transcribe)
         precondition(!t.awake(1))
         precondition(t.evaluate("Open Safari", now: 2, cloud: true) == .ignore)
-        precondition(t.evaluate("Hey, Liltwing! Open Safari.", now: 3, cloud: true) == .command("Open Safari."))
+        precondition(t.evaluate("Hey, Wing! Open Safari.", now: 3, cloud: true) == .command("Open Safari."))
     }
 
     func consecutiveAndExpiry() {
@@ -28,7 +28,7 @@ import Foundation
 
     func otherAssistantClosesChat() {
         var t = LiltwingTurns()
-        for phrase in ["Hey, Jarvis, check mail", "Jervis", "Hey Google", "Siri", "Hey Liltwing, ask Alexa"] {
+        for phrase in ["Hey, Jarvis, check mail", "Jervis", "Hey Google", "Siri", "Hey Wing, ask Alexa"] {
             t.extend(0)
             precondition(t.evaluate(phrase, now: 5) == .ignore)
             precondition(!t.awake(5))
@@ -70,18 +70,18 @@ import Foundation
         precondition(r.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-only")
         let body = String(decoding: r.httpBody ?? Data(), as: UTF8.self)
         precondition(body.contains("whisper-large-v3"))
-        precondition(body.contains("name=\"prompt\"\r\n\r\nHey Liltwing.\r\n"))
+        precondition(body.contains("name=\"prompt\"\r\n\r\nHey Wing.\r\n"))
         precondition(!body.contains("synthetic-only"))
     }
 
     func wakeSpellings() {
-        for phrase in ["Hey Lil Twing", "Hey, little wing.", "Hey lil wing", "Hey Lit Wing", "Hi Liltwing",
-                       "Okay, hey Liltwing", "Hay lil twin", "Hey Free Fall"] {
+        for phrase in ["Hey Lil Twing", "Hey, little wing.", "Hey lil wing", "Hey wing", "Hi Wing",
+                       "Okay, hey Wing", "Hay lil twin", "Hey Free Fall"] {
             var t = LiltwingTurns()
             precondition(t.evaluate(phrase, now: 0) == .wake, phrase)
         }
-        for phrase in ["Hey wing", "Hey lil", "Hey little one", "Hey listen", "Hey there", "Hey lily, open Safari",
-                       "They said hey Liltwing", "Hey light"] {
+        for phrase in ["Hey win", "Hey lil", "Hey little one", "Hey listen", "Hey there", "Hey lily, open Safari",
+                       "They said hey Wing", "Hey light"] {
             var t = LiltwingTurns()
             precondition(t.evaluate(phrase, now: 0) == .ignore, phrase)
         }
@@ -178,8 +178,8 @@ import Foundation
         precondition(!usage.reserve(at: 4000))
         precondition(usage.reserve(at: 86401))
         precondition(WingContext.interrupt("Hey Lilt Wing, stop."))
-        precondition(!WingContext.interrupt("Jarvis, Liltwing stop"))
-        precondition(!WingContext.interrupt("Liltwing stop the music"))
+        precondition(!WingContext.interrupt("Jarvis, Wing stop"))
+        precondition(!WingContext.interrupt("Wing stop the music"))
         for n in 0..<100 {
             var turns = LiltwingTurns()
             turns.extend(1)
@@ -216,6 +216,6 @@ import Foundation
         suite.receipt()
         suite.quotaAndInterrupt()
         suite.codexChat()
-        print("Passed 16 offline Liltwing checks")
+        print("Passed 16 offline Wing checks")
     }
 }

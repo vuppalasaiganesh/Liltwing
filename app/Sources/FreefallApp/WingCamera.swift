@@ -5,7 +5,7 @@ import FreefallCore
 
 /// Single serial pipeline. Only geometry crosses to the preview.
 final class WingCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    private let queue = DispatchQueue(label: "dev.liltwing.vision", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "dev.wing.vision", qos: .userInitiated)
     private let session = AVCaptureSession()
     private var models: WingLandmarks?
     private var last = 0.0

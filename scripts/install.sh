@@ -1,10 +1,16 @@
 #!/bin/sh
-# From a fresh clone to a working Freefall.app in one command.
+# From a fresh clone to a working Wing.app in one command.
 #
-#   scripts/install.sh            Python brain in .venv + Freefall.app (release build)
+#   scripts/install.sh            Python brain in .venv + Wing.app (release build)
 #   scripts/install.sh --debug    faster debug build of the app
 #   scripts/install.sh --brain    only the Python brain (no Swift build)
-#   scripts/install.sh --open     open Freefall.app when done
+#   scripts/install.sh --open     open Wing.app when done
+#   FREEFALL_SIGNING=adhoc scripts/install.sh
+#                                 ad-hoc signature (make app-adhoc)
+#
+# The app is signed with a stable identity by default, so macOS keeps its
+# permissions when you rebuild (public #831; see app/scripts/bundle.sh for
+# which identity, and the build output for how to undo it).
 #
 # Needs macOS 14+, the Command Line Tools (Swift 6) and Python 3.11+ (or uv,
 # which fetches Python for you). Installs pinned dependencies only, into
@@ -22,7 +28,7 @@ for arg in "$@"; do
     --debug) FREEFALL_CONFIG=debug; export FREEFALL_CONFIG ;;
     --brain) APP_BUILD=0 ;;
     --open) OPEN=1 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg (see --help)"; exit 2 ;;
   esac
 done
@@ -77,7 +83,7 @@ fi
 echo "    brain installed (pinned dependencies)"
 
 # Tell the app where its brain is. Paths only, never keys.
-SUPPORT="$HOME/Library/Application Support/Freefall"
+SUPPORT="$HOME/Library/Application Support/Wing"
 mkdir -p "$SUPPORT"
 "$VENV/bin/python" -c 'import json, sys; json.dump({"python": sys.argv[1], "root": sys.argv[2]}, open(sys.argv[3], "w"), indent=2)' \
   "$VENV/bin/python" "$ROOT" "$SUPPORT/brain.json"
@@ -85,21 +91,22 @@ echo "    recorded in $SUPPORT/brain.json"
 
 # ---------------------------------------------------------------- Swift app
 if [ "$APP_BUILD" = 1 ]; then
-  step "Freefall.app (Swift)"
+  step "Wing.app (Swift)"
   command -v swift >/dev/null 2>&1 || fail "Swift is missing. Install the Command Line Tools: xcode-select --install"
   SWIFT_VERSION=$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9]*\)\..*/\1/p' | head -1)
   [ "${SWIFT_VERSION:-0}" -ge 6 ] || fail "Swift 6 or newer is needed (found: $(swift --version 2>&1 | head -1)). Update the Command Line Tools."
-  "$ROOT/app/scripts/bundle.sh"
+  # A source build keeps its permissions across rebuilds unless told otherwise.
+  FREEFALL_SIGNING="${FREEFALL_SIGNING:-stable}" "$ROOT/app/scripts/bundle.sh"
 fi
 
 # ---------------------------------------------------------------- done
 END=$(date +%s)
 step "Ready in $((END - START)) s"
 if [ "$APP_BUILD" = 1 ]; then
-  echo "    open app/build/Freefall.app     the app starts its brain by itself"
+  echo "    open app/build/Wing.app     the app starts its brain by itself"
 fi
 echo "    make doctor                     check permissions and keys, with fixes in plain words"
 echo "    make brain                      run the brain by hand (for the CLI or another client)"
 if [ "$OPEN" = 1 ] && [ "$APP_BUILD" = 1 ]; then
-  open "$ROOT/app/build/Freefall.app"
+  open "$ROOT/app/build/Wing.app"
 fi

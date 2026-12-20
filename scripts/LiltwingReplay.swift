@@ -6,7 +6,7 @@ import Foundation
         var turns = LiltwingTurns()
         var context = WingContext()
         var draft = LiltwingDraft()
-        let wake = ["Hey Liltwing", "Hey Lilt Wing", "Hey Freefall"][variant]
+        let wake = ["Hey Wing", "Hey Lilt Wing", "Hey Freefall"][variant]
         guard turns.evaluate(wake, now: 0) == .wake else { return false }
         let time = [1.0, 10.0, 28.0][variant]
         func command(_ text: String) -> String? {
@@ -54,8 +54,8 @@ import Foundation
             _ = draft.process(["Scratch that", "Undo last sentence", "Scratch that."][variant], front: 1)
             return draft.process("Type draft", front: 1) == .insert("Test number \(variant)")
         case 8:
-            return WingContext.interrupt(["Liltwing stop", "Hey Lilt Wing stop", "Liltwing, stop now"][variant])
-                && !WingContext.interrupt("Jarvis, Liltwing stop")
+            return WingContext.interrupt(["Wing stop", "Hey Lilt Wing stop", "Wing, stop now"][variant])
+                && !WingContext.interrupt("Jarvis, Wing stop")
         default:
             return turns.evaluate(["Go to sleep", "Stop listening", "End conversation"][variant], now: time) == .sleep
                 && turns.evaluate("Open Safari", now: time + 1) == .ignore
@@ -64,7 +64,7 @@ import Foundation
 
     static func main() {
         let failed = (0..<30).filter { !check($0 % 10, $0 / 10) }.map { $0 + 1 }
-        print("Offline Liltwing logic only: \(30 - failed.count)/30 passed. Failed IDs: \(failed)")
+        print("Offline Wing logic only: \(30 - failed.count)/30 passed. Failed IDs: \(failed)")
         if !failed.isEmpty { exit(1) }
     }
 }

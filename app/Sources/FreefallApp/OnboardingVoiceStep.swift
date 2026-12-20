@@ -76,8 +76,8 @@ extension OnboardingView {
                 Rectangle().fill(OB.line).frame(height: 1).padding(.leading, 14)
                 cloudRow
             }
-            .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(OB.line, lineWidth: 1))
             Text(speechNote).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -85,7 +85,7 @@ extension OnboardingView {
     var speechNote: String {
         state.speechModel.isEmpty
             ? "Nothing downloads until you pick a model. You can continue without one and pick it later in Settings > Voice."
-            : "Your voice stays on this Mac. The text of what you say still goes to your model."
+            : "Your voice stays on this Mac, so Live mode stays off. The text of what you say still goes to your model."
     }
 
     func speechRow(_ m: LocalSpeechModel) -> some View {

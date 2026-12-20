@@ -164,7 +164,7 @@ final class LiltwingVoice {
                 self.receive(data)
             }
         }
-        do { try mic.start(); state?.wingMessage = "Say “Hey Liltwing”" }
+        do { try mic.start(); state?.wingMessage = "Say “Hey Wing”" }
         catch { disable("Could not open microphone.") }
     }
 
@@ -188,7 +188,7 @@ final class LiltwingVoice {
         endInterrupt()
         guard now >= blockedUntil else { clips = LiltwingClips(); queued.removeAll(); return }
         // While the previous clip is still being recognized on device, keep
-        // segmenting instead of discarding speech, so "Hey Liltwing … open Safari"
+        // segmenting instead of discarding speech, so "Hey Wing … open Safari"
         // with a pause keeps its second half. Finished clips wait (at most two).
         let idle = !pending
         if idle {
@@ -199,7 +199,7 @@ final class LiltwingVoice {
             }
             advanceNavigation()
             if !turns.awake(now) { draft.reset() }
-            if !turns.awake(now) && s.wingMessage == "Listening for a follow-up" { s.wingMessage = "Say “Hey Liltwing”" }
+            if !turns.awake(now) && s.wingMessage == "Listening for a follow-up" { s.wingMessage = "Say “Hey Wing”" }
         }
         if let pcm = clips.push(data), queued.count < 2 {
             queued.append(Clip(pcm: pcm, front: foreground, busy: working))
@@ -220,7 +220,7 @@ final class LiltwingVoice {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = false
-        request.contextualStrings = ["Hey Liltwing", "Hey Freefall", "Jarvis", "Codex"]
+        request.contextualStrings = ["Hey Wing", "Hey Freefall", "Jarvis", "Codex"]
         pending = true
         let token = generation
         let front = clip.front
@@ -257,7 +257,7 @@ final class LiltwingVoice {
         switch turns.evaluate(local, now: now) {
         case .stop: state?.stop(); return
         case .sleep, .ignore:
-            if !turns.awake(now) { clearConversation(); state?.wingMessage = "Say “Hey Liltwing”" }
+            if !turns.awake(now) { clearConversation(); state?.wingMessage = "Say “Hey Wing”" }
             return
         case .wake:
             guard !working else { return }
@@ -300,7 +300,7 @@ final class LiltwingVoice {
                     s.wingMessage = "Listening for a follow-up"
                     self.dispatch(command, local: local, front: front, state: s)
                 case .stop: s.stop()
-                default: self.clearConversation(); s.wingMessage = "Say “Hey Liltwing”"
+                default: self.clearConversation(); s.wingMessage = "Say “Hey Wing”"
                 }
             } catch {
                 guard token == self.generation else { return }
@@ -354,7 +354,7 @@ extension LiltwingVoice {
             let req = SFSpeechAudioBufferRecognitionRequest()
             req.requiresOnDeviceRecognition = true
             req.shouldReportPartialResults = true
-            req.contextualStrings = ["Liltwing stop"]
+            req.contextualStrings = ["Wing stop"]
             interruptRequest = req
             interruptTask = recognizer.recognitionTask(with: req) { [weak self, weak req] result, error in
                 DispatchQueue.main.async {

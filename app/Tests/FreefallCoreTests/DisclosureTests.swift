@@ -5,15 +5,15 @@ import Testing
 @Suite struct DisclosureTests {
     @Test func firstRunTextNamesTheProvider() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"])
-            == "Freefall sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
+            == "Wing sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
         #expect(Disclosure.firstRun(recipients: ["OpenRouter", "Google", "OpenAI"])
-            == "Freefall sends your screen, your voice and the text of the app you are using to OpenRouter, Google and OpenAI, while it is running.")
+            == "Wing sends your screen, your voice and the text of the app you are using to OpenRouter, Google and OpenAI, while it is running.")
         #expect(Disclosure.firstRun(recipients: []).contains("on this Mac only"))
     }
 
     @Test func voiceThatStaysOnTheMacIsNotListedAsSent() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true)
-            == "Freefall sends your screen and the text of the app you are using to OpenAI, while it is running. Your voice stays on this Mac.")
+            == "Wing sends your screen and the text of the app you are using to OpenAI, while it is running. Your voice stays on this Mac.")
         // Live is refused while voice stays local, so its company is not a recipient.
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: "gemini-live:gemini-4-live", openAIKey: true, voiceLocal: true)
             == ["Anthropic", "OpenAI"])
@@ -47,20 +47,20 @@ import Testing
         // The setup-level first run passes it through.
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true,
                                     openAIKey: false, voiceLocal: true)
-            == "Freefall sends your screen and the text of the app you are using to Anthropic, while it is running. Your voice stays on this Mac.")
+            == "Wing sends your screen and the text of the app you are using to Anthropic, while it is running. Your voice stays on this Mac.")
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true, openAIKey: false)
             .contains("to Anthropic and Google"))
     }
 
     @Test func localVoiceAndMemoryBothShow() {
         let both = Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true, memoryOn: true)
-        #expect(both == "Freefall sends your screen and the text of the app you are using to OpenAI, while it is running. Your voice stays on this Mac. "
+        #expect(both == "Wing sends your screen and the text of the app you are using to OpenAI, while it is running. Your voice stays on this Mac. "
             + Disclosure.memorySent)
         #expect(!both.contains("your voice and"))
         // The setup-level overload passes both through.
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true,
                                     openAIKey: false, voiceLocal: true, memoryOn: true)
-            == "Freefall sends your screen and the text of the app you are using to Anthropic, while it is running. Your voice stays on this Mac. "
+            == "Wing sends your screen and the text of the app you are using to Anthropic, while it is running. Your voice stays on this Mac. "
             + Disclosure.memorySent)
     }
 
@@ -100,7 +100,7 @@ import Testing
                                     liveOn: true, openAIKey: false).contains("to Google,"))
         #expect(Disclosure.firstRun(provider: "OpenAI", model: "gpt-6-luna", liveProvider: "gemini-live:gemini-4-live",
                                     liveOn: false, openAIKey: true)
-            == "Freefall sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
+            == "Wing sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:gemini-4-live",
                                     liveOn: true, openAIKey: false).contains("to Anthropic and Google,"))
     }
@@ -112,7 +112,7 @@ import Testing
         #expect(Disclosure.recipients(provider: ChatGPTPlan.providerName, liveProvider: nil, openAIKey: false) == ["OpenAI"])
         let text = Disclosure.firstRun(provider: ChatGPTPlan.providerName, model: nil, liveProvider: "gemini-live:gemini-4-live",
                                        liveOn: false, openAIKey: false)
-        #expect(text == "Freefall sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
+        #expect(text == "Wing sends your screen, your voice and the text of the app you are using to OpenAI, while it is running.")
         #expect(Disclosure.menuBarTitle(capture: .screen, targetApp: nil,
                                         recipients: Disclosure.recipients(provider: ChatGPTPlan.providerName, liveProvider: nil,
                                                                           openAIKey: false)) == "Screen → OpenAI")
@@ -234,7 +234,7 @@ import Testing
         #expect(Disclosure.plannerName(provider: "OpenAI", model: "gpt-6-luna") == "OpenAI")
         #expect(Disclosure.plannerName(provider: "Local", model: "qwen/qwen2.5vl") == nil)  // stays on the Mac
         #expect(Disclosure.firstRun(recipients: ["OpenRouter (Google model)", "OpenAI"])
-            == "Freefall sends your screen, your voice and the text of the app you are using to OpenRouter (Google model) and OpenAI, while it is running.")
+            == "Wing sends your screen, your voice and the text of the app you are using to OpenRouter (Google model) and OpenAI, while it is running.")
     }
 
     /// Idle: frames stay with the brain on this Mac until you ask.
@@ -272,5 +272,79 @@ import Testing
                           capture: .app, confirmations: false))) as? [String: Any]
         #expect(priv?["capture"] as? String == "app")
         #expect(priv?["confirmations"] as? Bool == false)
+    }
+
+    /// Public #1250: the planner, safety check and speech-to-text a connected
+    /// brain reports are named, so a brain started by hand with an OpenAI key
+    /// in its shell never sends to OpenAI under "Stays on this Mac".
+    @Test func whatTheConnectedBrainReportsIsNamed() {
+        func r(_ specs: [String], openAIKey: Bool = false, baseURL: @escaping (String) -> String? = { _ in nil }) -> [String] {
+            Disclosure.recipients(provider: "Local", liveProvider: nil, openAIKey: openAIKey,
+                                  brainSpecs: specs, baseURL: baseURL)
+        }
+        #expect(r(["ollama:qwen2.5vl:7b", "local", "off"]).isEmpty)
+        #expect(r(["ollama:qwen2.5vl:7b", "heuristic", "whisper-local", "parakeet:v3"]).isEmpty)
+        #expect(r(["ollama:qwen2.5vl:7b", "openai:gpt-6-luna", "openai:gpt-4o-mini-transcribe"]) == ["OpenAI"])
+        #expect(r(["anthropic:claude-sonnet-5", "openai:gpt-6-luna"]) == ["Anthropic", "OpenAI"])
+        #expect(r(["structured:openrouter:google/gemini-2.5-flash"]) == ["OpenRouter (Google model)"])
+        #expect(r(["jev:openrouter:typesafe/jev-1.14"]) == ["OpenRouter"])
+        #expect(r(["jev"]) == ["TypeSafe"])
+        #expect(r(["groq:whisper-large-v3"]) == ["Groq"])
+        #expect(r(["someco:model"]) == ["someco"])  // unknown here: named by its id, never left out
+        #expect(r([Disclosure.unknownSpeechSpec]) == ["an unknown speech-to-text service"])
+        #expect(r(["nemotron"]).isEmpty)  // its default address is this Mac
+        #expect(r(["nemotron"], baseURL: { _ in "http://127.0.0.1:8000/v1" }).isEmpty)
+        #expect(r(["nemotron"], baseURL: { _ in "http://gpu-box.lan:8000/v1" }) == ["the Nemotron server at gpu-box.lan"])
+        #expect(r(["openai:gpt-6-luna"], openAIKey: true) == ["OpenAI"])  // named once
+        // The same names as the app's own settings, so a brain the app started asks nothing new.
+        #expect(Disclosure.recipients(provider: "OpenRouter", model: "google/gemini-3.1-flash-lite", liveProvider: nil,
+                                      openAIKey: false, brainSpecs: ["openrouter:google/gemini-3.1-flash-lite", "local"])
+            == ["OpenRouter (Google model)"])
+        #expect(Disclosure.recipients(provider: "Local", liveProvider: nil, openAIKey: false,
+                                      localBaseURL: "http://gpu-box.lan:11434",
+                                      brainSpecs: ["ollama:qwen2.5vl:7b"], baseURL: { _ in "http://gpu-box.lan:11434" })
+            == ["the Ollama server at gpu-box.lan"])
+    }
+
+    @Test func geminiDeciderNamesGoogle() {
+        // A Gemini Decision safety check gets the action, the task and the newest frame.
+        #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: false,
+                                      decider: "gemini-decision:gemini-decision-2") == ["Anthropic", "Google"])
+        #expect(Disclosure.recipients(provider: "Gemini", liveProvider: nil, openAIKey: true, decider: "gemini-decision")
+            == ["Google", "OpenAI"])
+        #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:gemini-4-live", liveOn: false,
+                                    openAIKey: false, decider: "gemini-decision").contains("to Anthropic and Google"))
+        #expect(Disclosure.deciderCompany("structured:gemini:gemini-3.1-flash-lite") == "Google")
+        #expect(Disclosure.deciderCompany("gemini:gemini-decision-2") == "Google")
+        #expect(Disclosure.deciderCompany("jev") == "TypeSafe")
+        #expect(Disclosure.deciderCompany("jev:openrouter:typesafe/jev-1.14") == "OpenRouter")
+        // The default OpenAI Decisions checker is named by the OpenAI key, as before; offline ones by nobody.
+        for spec in ["openai:gpt-6-luna", "structured:openai:gpt-6-luna", "local", "nemotron", "fake", "", "  "] {
+            #expect(Disclosure.deciderCompany(spec) == nil)
+        }
+        #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: false, decider: "openai:gpt-6-luna")
+            == ["Anthropic"])
+        // A user who accepted Anthropic only is asked again before a Gemini decider gets anything.
+        let consent = Disclosure.Consent(accepted: ["Anthropic"])
+        #expect(!consent.covers(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: false,
+                                                      decider: "gemini-decision")))
+    }
+
+    @Test func deciderSpecComesFromTheEnvironmentThenTheConfigFile() {
+        let toml = """
+            provider = "anthropic:claude-haiku-5-5"
+            decider = "gemini-decision:gemini-decision-2"  # safety check
+            [base_urls]
+            decider = "x"
+            """
+        #expect(Disclosure.deciderSpec(env: [:], configText: toml) == "gemini-decision:gemini-decision-2")
+        #expect(Disclosure.deciderSpec(env: ["FREEFALL_DECIDER": "local"], configText: toml) == "local")
+        #expect(Disclosure.deciderSpec(env: [:], configText: "[base_urls]\ndecider = \"x\"\n") == nil)
+        #expect(Disclosure.deciderSpec(env: [:], configText: nil) == nil)
+        // Base URLs read the same way as before.
+        #expect(Disclosure.baseURL(vendor: "ollama", env: [:], configText: "[base_urls]\nollama = \"http://gpu:11434/v1\"\n")
+            == "http://gpu:11434/v1")
+        #expect(Disclosure.baseURL(vendor: "ollama", env: [:], configText: "base_urls.ollama = \"http://a/v1\"\n")
+            == "http://a/v1")
     }
 }

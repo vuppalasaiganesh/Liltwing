@@ -112,7 +112,7 @@ extension WingContext {
     public static func interrupt(_ text: String) -> Bool {
         let words = LiltwingTurns.words(text)
         guard !LiltwingTurns.addressedElsewhere(text) else { return false }
-        return ["liltwing stop", "lilt wing stop", "liltwing stop now", "lilt wing stop now"]
+        return ["wing stop", "wing stop now", "liltwing stop", "lilt wing stop", "liltwing stop now", "lilt wing stop now"]
             .contains { words == $0 || words.hasSuffix(" " + $0) }
     }
 }
