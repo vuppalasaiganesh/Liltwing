@@ -66,8 +66,8 @@ public enum InputReadiness {
 
     public static func screenRecording() -> Problem {
         Problem(id: "screen-recording", short: "Allow Screen Recording for Lit",
-                full: "Lit cannot see the screen: Screen Recording is off for Freefall. Open \(settings) > "
-                    + "Screen & System Audio Recording, turn on Lit (not your terminal), then quit and reopen Freefall. "
+                full: "Lit cannot see the screen: Screen Recording is off for Lit. Open \(settings) > "
+                    + "Screen & System Audio Recording, turn on Lit (not your terminal), then quit and reopen Lit. "
                     + "If it is already on, remove Lit with - and add this copy with +.")
     }
 
@@ -99,7 +99,7 @@ public enum InputReadiness {
             return nil  // not asked yet: starting the mic asks macOS
         case .denied:
             return Problem(id: "microphone", short: "Allow the microphone for Lit",
-                           full: "Lit cannot hear you: the microphone is off for Freefall. Open \(settings) > "
+                           full: "Lit cannot hear you: the microphone is off for Lit. Open \(settings) > "
                                + "Microphone and turn on Lit, or type your request instead.")
         case .restricted:
             return Problem(id: "microphone", short: "The microphone is blocked here",
