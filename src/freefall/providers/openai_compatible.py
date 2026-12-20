@@ -18,6 +18,8 @@ OLLAMA_PORT = 11434
 # reads `think`. Ollama ignores fields it does not know, so both are sent and
 # whichever this Ollama version reads takes effect.
 OLLAMA_THINK_OFF = {"reasoning_effort": "none", "think": False}
+# Images a request may carry, where a service caps it (Groq's vision models: 3).
+MAX_IMAGES = {"groq": 3}
 
 
 def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
@@ -68,6 +70,7 @@ class OpenAICompatibleProvider:
         self.base_url = base_url
         self.timing = StreamTiming()
         self.coordinate_space = model_space(model)
+        self.max_images = MAX_IMAGES.get(self.vendor, 0)
 
     def headers(self) -> dict[str, str]:
         h = {"content-type": "application/json"}

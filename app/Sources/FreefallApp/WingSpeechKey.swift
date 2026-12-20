@@ -5,7 +5,7 @@ import SwiftUI
 /// Names people know for the Keychain accounts, used in every key picker.
 enum KeyNames {
     static let groq = "GROQ_API_KEY"
-    static var all: [String] { BrainLaunch.keyAccounts + [groq] }
+    static var all: [String] { BrainLaunch.keyAccounts.contains(groq) ? BrainLaunch.keyAccounts : BrainLaunch.keyAccounts + [groq] }
 
     static func label(_ account: String) -> String {
         switch account {
@@ -14,7 +14,7 @@ enum KeyNames {
         case "GEMINI_API_KEY": return "Gemini (Google)"
         case "OPENROUTER_API_KEY": return "OpenRouter"
         case "DEEPSEEK_API_KEY": return "DeepSeek"
-        case groq: return "Groq (speech for Hey Wing)"
+        case groq: return "Groq"
         default: return account.replacingOccurrences(of: "_API_KEY", with: "").capitalized
         }
     }
@@ -22,12 +22,11 @@ enum KeyNames {
     /// What the key is used for, shown on hover.
     static func use(_ account: String) -> String {
         account == groq
-            ? "Groq turns your voice into text after “Hey Wing”. It's fast and has a free plan. It isn't used for planning."
+            ? "Groq runs Qwen 3.8, a vision model, very fast, with a free plan. It can plan when you pick Groq as the model, and turns your voice into text after “Hey Wing”."
             : "Used for planning when you pick this model, and for hands-free speech when it matches."
     }
 
     static func whereToGet(_ account: String) -> String {
-        if account == groq { return "console.groq.com/keys" }
         return BrainLaunch.providers.first { $0.keyAccount == account }?.keyHint ?? ""
     }
 }

@@ -209,7 +209,7 @@ final class AppState: ObservableObject {
     @Published var cursorSpeed: Theme.Buddy.Speed {
         didSet { defaults.set(cursorSpeed.rawValue, forKey: "cursorSpeed"); Theme.Buddy.speed = cursorSpeed }
     }
-    @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "onboarded") } }
+    @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "onboarded"); autoStartWing() } }
     /// `screen` (default): the whole display goes to the model. `app`: Private
     /// mode, only `privateApp`'s windows.
     @Published var captureMode: CaptureMode { didSet { defaults.set(captureMode.rawValue, forKey: "captureMode"); captureChanged(oldValue != captureMode) } }
@@ -332,17 +332,21 @@ final class AppState: ObservableObject {
     var pasteboard: PasteboardWriting = SystemPasteboard()
 
     @Published var status: ConnectionStatus = .off {
-        didSet {
-            // "Start Hey Wing when Wing opens": once per launch, after the brain connects.
-            guard status == .connected, !wingAutoStarted, wingAutoStart else { return }
-            wingAutoStarted = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, !self.wingActive, !self.live, !self.listening else { return }
-                self.wing.enable()
-            }
-        }
+        didSet { autoStartWing() }
     }
     private var wingAutoStarted = false
+
+    /// "Start Hey Wing when Wing opens": once per launch, after the brain
+    /// connects and setup is finished, so its permission requests never
+    /// come up in the middle of setup.
+    func autoStartWing() {
+        guard status == .connected, onboarded, !wingAutoStarted, wingAutoStart else { return }
+        wingAutoStarted = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, !self.wingActive, !self.live, !self.listening else { return }
+            self.wing.enable()
+        }
+    }
     @Published var label: BuddyState = .idle
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
