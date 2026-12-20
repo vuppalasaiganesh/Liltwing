@@ -28,7 +28,7 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${FREEFALL_CONFIG:-release}"
 SIGN_ID="${FREEFALL_SIGN_ID:-}"
-OUT="build"
+OUT="${FREEFALL_BUNDLE_OUT:-build}"  # the DMG build uses its own folder, so the local app keeps its signature
 # A secure timestamp needs a certificate Apple's timestamp server accepts; a local one has none.
 TIMESTAMP="--timestamp"
 SIGN_KC=""

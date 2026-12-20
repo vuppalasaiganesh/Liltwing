@@ -91,6 +91,7 @@ extension OnboardingView {
     @ViewBuilder var agentStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             firstLookSection
+            freefallKeysSection
             signedInSection
             manualSection
             if state.provider == "Demo" {
@@ -106,6 +107,47 @@ extension OnboardingView {
         }
         // Ask each agent CLI whether it is signed in, once, when this page shows.
         .onAppear { if state.agentAccounts.isEmpty && !isStatic { state.checkAgentAccounts() } }
+    }
+
+    // MARK: Keys already saved by Freefall
+
+    /// Keys Freefall saved that Wing doesn't have. Checking needs no permission;
+    /// copying asks macOS once per key.
+    var freefallKeys: [String] {
+        guard !isStatic else { return [] }
+        return (BrainLaunch.keyAccounts + ["GROQ_API_KEY"]).filter {
+            KeychainStore.has(account: $0, service: "ai.freefall.app") && !KeychainStore.has(account: $0)
+        }
+    }
+
+    @ViewBuilder var freefallKeysSection: some View {
+        let found = freefallKeys
+        if !found.isEmpty {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Use your Freefall keys").font(.system(.headline)).foregroundStyle(OB.ink)
+                    Text("Found " + found.map { $0.replacingOccurrences(of: "_API_KEY", with: "").capitalized }.joined(separator: ", ")
+                         + " in Freefall. macOS asks once per key; choose Allow.")
+                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button("Use them") {
+                    let copied = KeychainStore.importKeys(from: "ai.freefall.app", accounts: found)
+                    // Pick the model Freefall uses when its key came across.
+                    if let p = UserDefaults(suiteName: "ai.freefall.app")?.string(forKey: "provider"),
+                       let need = BrainLaunch.providers.first(where: { $0.name == p })?.keyAccount, copied.contains(need) {
+                        state.provider = p
+                        if let m = UserDefaults(suiteName: "ai.freefall.app")?.string(forKey: "model"), !m.isEmpty { state.model = m }
+                    }
+                    if let first = copied.first { state.keySaved(account: first) }
+                }
+                .buttonStyle(OBPrimaryButton())
+                .obControl("Use your Freefall keys", hint: "Copies the keys Freefall saved into Wing")
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(OB.line, lineWidth: 1))
+        }
     }
 
     // MARK: Signed in on this Mac

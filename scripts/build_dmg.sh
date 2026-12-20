@@ -62,12 +62,13 @@ step "Release plan: $MODE ($WHY)"
 # ---------------------------------------------------------------- app
 step "Wing.app (release build)"
 # Never a local identity in a DMG for other Macs: ad hoc, or FREEFALL_SIGN_ID.
-FREEFALL_CONFIG=release FREEFALL_SIGNING=adhoc FREEFALL_LOCAL_SIGN=0 "$ROOT/app/scripts/bundle.sh"
+FREEFALL_BUNDLE_OUT=build/dmg FREEFALL_CONFIG=release FREEFALL_SIGNING=adhoc FREEFALL_LOCAL_SIGN=0 "$ROOT/app/scripts/bundle.sh"
 mkdir -p "$WORK" "$DIST"
 STAGE="$WORK/stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-ditto "$ROOT/app/build/Wing.app" "$STAGE/Wing.app"
+ditto "$ROOT/app/build/dmg/Wing.app" "$STAGE/Wing.app"
+rm -rf "$ROOT/app/build/dmg"
 APP="$STAGE/Wing.app"
 # Debug symbols carry this machine's build paths (object files, home folder):
 # strip them before signing. check_dmg.sh greps the result for the build root.
@@ -124,6 +125,9 @@ if [ "$MODE" = notarize ]; then
   spctl --assess --type open --context context:primary-signature --verbose "$DMG"
 fi
 hdiutil verify -quiet "$DMG"
+# A second Wing.app left in the build folder would show up in macOS privacy
+# lists next to the installed one; the DMG holds the copy that matters.
+rm -rf "$STAGE"
 ( cd "$DIST" && shasum -a 256 Wing.dmg > SHA256SUMS )
 
 # ---------------------------------------------------------------- done

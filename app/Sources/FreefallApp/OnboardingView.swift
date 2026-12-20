@@ -445,8 +445,14 @@ struct OnboardingView: View {
                 if i == 0, let note = ControlPermission.note() {
                     Text(note).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                 }
+                if !isMic {
+                    Text(PermissionsModel.missingHint).font(.callout).foregroundStyle(OB.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Show Wing in Finder") { PermissionsModel.revealApp() }
+                        .buttonStyle(OBTextButton(accent: true))
+                        .obControl("Show Wing in Finder", hint: "To add Wing with the + button in System Settings")
+                }
             }
-            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             OBStatusTag(on: false, onText: "Allowed", offText: current ? "Next" : "Not yet")
                 .accessibilityElement(children: .ignore)

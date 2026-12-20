@@ -248,11 +248,9 @@ public final class BrainProcess {
             environment["FREEFALL_DATA_DIR"] = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent(".wing").path
             environment["FREEFALL_UPDATE_REPO"] = "vuppalasaiganesh/Liltwing"
-            // Same frames as Freefall for the same accuracy; only an 8 GB Mac
-            // gets the lighter screen history Liltwing used everywhere.
-            if ProcessInfo.processInfo.physicalMemory <= 8 << 30 {
-                environment["FREEFALL_RING_SIZE"] = environment["FREEFALL_RING_SIZE"] ?? "4"
-                environment["FREEFALL_FRAMES_PER_TURN"] = environment["FREEFALL_FRAMES_PER_TURN"] ?? "1"
+            for (key, value) in WingScreen.environment(UserDefaults.standard, memory: ProcessInfo.processInfo.physicalMemory)
+            where environment[key] == nil {
+                environment[key] = value
             }
         }
         p.environment = environment

@@ -50,8 +50,10 @@ struct PopoverView: View {
                     Spacer()
                     if state.wingActive {
                         Button("Stop") { state.stop() }.keyboardShortcut(.cancelAction)
+                            .help("Stop listening and stop any task now. Saying “Wing stop” does the same.")
                     } else {
                         Button("Start") { state.wing.enable() }.disabled(state.live || state.listening)
+                            .help("Listen for “Hey Wing”. Your voice stays on this Mac until it hears the name, then the request goes to the speech service in Settings > Voice.")
                     }
                 }.padding(10).background(P.hairline, in: RoundedRectangle(cornerRadius: 8))
                  .padding(.horizontal, 14).padding(.bottom, 10)
@@ -123,7 +125,7 @@ struct PopoverView: View {
             Text(note).font(T.callout).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
-            if failed { Button("Retry") { state.connect() }.buttonStyle(LinkButton()) }
+            if failed { Button("Retry") { state.connect() }.buttonStyle(LinkButton()).help("Start Wing's brain again") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -263,6 +265,7 @@ struct PopoverView: View {
             Toggle("", isOn: Binding(get: { state.live }, set: { state.setLive($0) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityLabel("Live mode")
+                .help("Live: a back-and-forth voice conversation while Wing watches the screen. Uses Gemini Live or OpenAI Realtime, and sends audio the whole time it's on.")
         }
     }
 
@@ -285,9 +288,9 @@ struct PopoverView: View {
             Text(text).font(T.body).foregroundStyle(P.ink).lineLimit(6).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                Button("Copy") { state.copyAnswer() }.buttonStyle(SecondaryButton())
+                Button("Copy") { state.copyAnswer() }.buttonStyle(SecondaryButton()).help("Copy this answer")
                 if !state.answerIsProblem {  // an error is for reading, never for typing into an app
-                    Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton())
+                    Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton()).help("Type this answer into the app you were using")
                         .help("Types the answer into the field you were in, through the safety checks, in the current mode.")
                 } else {
                     Button("Copy a report") { state.copyReport() }.buttonStyle(SecondaryButton())
@@ -379,10 +382,10 @@ struct PopoverView: View {
 
     var footer: some View {
         HStack(spacing: 14) {
-            Button("History", action: openHistory).buttonStyle(LinkButton())
-            Button("Settings", action: openSettings).buttonStyle(LinkButton())
+            Button("History", action: openHistory).buttonStyle(LinkButton()).help("Past requests and what Wing did for each")
+            Button("Settings", action: openSettings).buttonStyle(LinkButton()).help("Model, keys, voice, permissions and safety")
             Spacer()
-            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(LinkButton())
+            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(LinkButton()).help("Quit Wing and its brain")
         }
     }
 

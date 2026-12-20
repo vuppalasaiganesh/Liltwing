@@ -46,4 +46,15 @@ import FreefallCore
         #expect(WingTranscriber.resolve(.openai, modelProvider: "Gemini", keepLocal: false, hasKey: gemini) == .device)
         #expect(WingTranscriber.resolve(.gemini, modelProvider: "Gemini", keepLocal: true, hasKey: gemini) == .device)
     }
+
+    @Test func uploadsAreSixteenKilohertz() {
+        let pcm = Data(count: 24000 * 2)  // one second at 24 kHz
+        let small = LiltwingAudio.downsample16k(pcm)
+        #expect(small.count == 16000 * 2)
+        let wav = LiltwingAudio.wav(small, rate: 16000)
+        #expect(wav.subdata(in: 24..<28) == Data([0x80, 0x3E, 0, 0]))  // 16000, little endian
+        #expect(LiltwingUpload.warmUp(.device) == nil)
+        #expect(LiltwingUpload.warmUp(.gemini)?.httpMethod == "HEAD")
+        #expect(LiltwingUpload.warmUp(.gemini)?.allHTTPHeaderFields?.isEmpty != false)  // no key on the warm-up
+    }
 }

@@ -1746,6 +1746,13 @@ class Brain:
                 and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq
             ):
                 t.feedback_t = request_t
+        if len(frames) > 1 and not self.extra_images:
+            # Several screens per turn: say which is which, so the model reads
+            # motion from the older ones and clicks on the newest.
+            self.feedback.append(
+                f"Images 1 to {len(frames)} are the last {len(frames)} screens, oldest first. "
+                f"Image {len(frames)} is the screen now: use it for screen coordinates."
+            )
         if self.extra_images:
             # The number of full screenshots is only known on this turn.
             zooms = ". ".join(

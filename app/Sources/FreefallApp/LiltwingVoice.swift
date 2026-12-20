@@ -15,9 +15,23 @@ enum LiltwingGroq {
     enum Failure: Error, Equatable { case quota, key, provider, empty }
     /// Kept for keys saved by Liltwing and Lit.
     static let account = "LILTWING_GROQ_FREE"
+    /// One session for the whole run, so requests reuse an open connection
+    /// instead of paying for a new secure handshake each time. Ephemeral: no
+    /// cookies or cache on disk; redirects are still refused.
+    private static let client: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpMaximumConnectionsPerHost = 2
+        c.urlCache = nil
+        return URLSession(configuration: c, delegate: DirectOnly(), delegateQueue: nil)
+    }()
+
+    /// Opens the connection while the user is still saying the command.
+    static func warmUp(_ provider: WingTranscriber) {
+        guard let r = LiltwingUpload.warmUp(provider) else { return }
+        client.dataTask(with: r).resume()
+    }
+
     static func transcribe(_ pcm: Data, key: String, via provider: WingTranscriber = .groq) async throws -> String {
-        let client = URLSession(configuration: .ephemeral, delegate: DirectOnly(), delegateQueue: nil)
-        defer { client.invalidateAndCancel() }
         let (data, response) = try await client.data(for: LiltwingUpload.request(pcm, key: key, via: provider))
         return try decode(data, status: (response as? HTTPURLResponse)?.statusCode)
     }
@@ -97,7 +111,7 @@ final class LiltwingVoice {
             state?.wingMessage = "Connect Wing to its brain with any model, keep confirmations on, and leave Live, push-to-talk and Drive off."
             return
         }
-        let choice = WingTranscriber(rawValue: s.defaults.string(forKey: "wingTranscriber") ?? "") ?? .auto
+        let choice = s.wingSpeech
         transcriber = WingTranscriber.resolve(choice, modelProvider: s.provider + " " + s.model, keepLocal: s.voiceKeptLocal,
                                               hasKey: { KeychainStore.read(account: $0)?.isEmpty == false })
         let secret = transcriber.accounts.lazy.compactMap { KeychainStore.read(account: $0) }.first { !$0.isEmpty } ?? ""
@@ -268,6 +282,7 @@ final class LiltwingVoice {
         case .wake:
             guard !working else { return }
             state?.wingMessage = "Listening for a follow-up"
+            LiltwingGroq.warmUp(transcriber)
             // A short chime instead of speech: a spoken reply mutes the microphone
             // until it ends, and people start the command right after the wake phrase.
             NSSound(named: "Tink")?.play()
