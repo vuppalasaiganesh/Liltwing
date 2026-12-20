@@ -99,7 +99,7 @@ final class WingLandmarks {
             let high = vertical(p(top)), low = vertical(p(bottom))
             let y = vertical(c)
             guard low-high > 0.09, (0.1...0.9).contains(x), y >= high, y <= low else { return nil }
-            return (x,y,low-high,(y-high)/(low-high))
+            return (Double(x),y,low-high,(y-high)/(low-high))
         }
         if data[0] == 1, data[1000] == 1, abs(data[1001]) < 1.4, abs(data[1002]) < 1.4,
            let a = eye(33,133,159,145,468), let b = eye(362,263,386,374,473),
