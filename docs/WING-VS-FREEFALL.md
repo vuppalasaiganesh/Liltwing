@@ -19,7 +19,7 @@ tested live with a microphone.
 | Category (points) | Freefall | Wing before | Wing now |
 |---|---|---|---|
 | Task accuracy and planning (25): same brain; 87% on Freefall's best benchmark, Wing unmeasured | 21 | 21 | 21 |
-| Models and keys (10) | 9 | 8 | 9 |
+| Models and keys (10): Groq added as a model (Qwen 3.8, 3 screenshots a request; not yet tried on real tasks) | 9 | 8 | 9 |
 | Push-to-talk, Live, local speech (10) | 8 | 8 | 8 |
 | Hands-free: wake word, follow-ups, stop (10) | 3 | 8 | 9 |
 | Gaze, pinch, dictation (5) | 0 | 3 | 3 |
@@ -67,7 +67,7 @@ download with signed updates would add up to 5 more.
 | Use Freefall's keys | First-run setup offers "Use your Freefall keys"; Settings > Keys has "Import keys from Freefall". macOS asks once per key |
 | Screen Recording help | Wing makes a real capture request, so macOS lists it under Screen & System Audio Recording. If it's still missing, "Show Wing in Finder" helps you add it with + |
 | Hover help | Point at any setting or button for a plain-language explanation of what it does |
-| Groq option | Groq is in every key list ("Groq (speech for Hey Wing)") and in the Hey Wing speech dropdown, with a key box right there when it's missing |
+| Groq option | Groq is a model choice in setup and Settings (Qwen 3.8, a vision model, capped at 3 screenshots a request), is in every key list, and is in the Hey Wing speech dropdown with a key box right there |
 | Faster hands-free | One kept-open connection, warmed when Wing hears its name, and 16 kHz audio (a third smaller). Gemini median went from 4.9 s to 3.4 s in a small test |
 
 ## Hands-free in each app

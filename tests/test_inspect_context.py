@@ -62,3 +62,36 @@ def test_outside_inspect_does_not_report_an_unrelated_edge_control():
     call = brain.provider.calls[1]
     assert call["images"] == 1
     assert "outside the screenshot" in call["messages"][1].content
+
+
+@pytest.mark.parametrize("screens", [1, 2, 3])
+def test_a_capped_provider_keeps_the_newest_screen_and_numbers_what_it_sends(screens):
+    sent, crops = 1, 2
+    # Groq takes 3 images a request: with 2 zooms pending, only the newest screen goes.
+    brain, _ = guide_brain(["inspect 96 64 80 70\ninspect 4 5 10 8\n", 'say "OK"\n'])
+    brain.cfg.frames_per_turn = 3
+    brain.provider.max_images = 3
+    frame = brain.ring.newest()
+    for i in range(1, screens):
+        brain.ring.push(Frame(frame.jpeg, frame.width, frame.height, 0.1 + i))
+    asyncio.run(brain.run("Explain the fields"))
+
+    call = brain.provider.calls[1]
+    context = call["messages"][1].content
+    assert call["images"] == sent + crops == 3
+    assert f"image {sent} for screen coordinates" in context
+    assert f"Image {sent + 1} shows inspect (96, 64, 128, 96)" in context
+
+
+def test_a_capped_provider_without_zooms_sends_the_newest_screens():
+    brain, _ = guide_brain(['say "OK"\n'])
+    brain.cfg.frames_per_turn = 4
+    brain.provider.max_images = 3
+    frame = brain.ring.newest()
+    for i in range(1, 4):
+        brain.ring.push(Frame(frame.jpeg, frame.width, frame.height, 0.1 + i))
+    asyncio.run(brain.run("Explain the fields"))
+
+    call = brain.provider.calls[0]
+    assert call["images"] == 3
+    assert "Images 1 to 3 are the last 3 screens" in call["messages"][1].content

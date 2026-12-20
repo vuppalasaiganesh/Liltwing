@@ -1746,6 +1746,12 @@ class Brain:
                 and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq
             ):
                 t.feedback_t = request_t
+        cap = getattr(self.provider, "max_images", 0) or 0
+        if cap and len(frames) + len(self.extra_images) > cap:
+            # A service that takes only a few images a request (Groq: 3):
+            # keep the newest screens, then the zooms that still fit.
+            frames = list(frames)[-max(1, cap - len(self.extra_images)) :]
+            self.extra_images = self.extra_images[: max(0, cap - len(frames))]
         if len(frames) > 1 and not self.extra_images:
             # Several screens per turn: say which is which, so the model reads
             # motion from the older ones and clicks on the newest.
