@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Liltwing.app and FixtureApp.app into app/build/.
+# Build Lit.app and FixtureApp.app into app/build/.
 #
 #   scripts/bundle.sh                  release build, ad-hoc signature
 #   FREEFALL_CONFIG=debug scripts/bundle.sh debug build (faster, smaller disk use)
@@ -131,7 +131,7 @@ make_app() {
 }
 
 mkdir -p "$OUT"
-make_app "Liltwing" FreefallApp Resources/Freefall-Info.plist Resources/Freefall.entitlements Resources/AppIcon.icns
+make_app "Lit" FreefallApp Resources/Freefall-Info.plist Resources/Freefall.entitlements Resources/AppIcon.icns
 make_app "FixtureApp" FixtureApp Resources/FixtureApp-Info.plist Resources/FixtureApp.entitlements
 # Headless client next to the apps, same signature.
 cp "$BIN/freefall-client" "$OUT/freefall-client"
@@ -141,8 +141,8 @@ else
   codesign --force --options runtime --sign - "$OUT/freefall-client"
 fi
 
-plutil -lint "$OUT/Liltwing.app/Contents/Info.plist" "$OUT/FixtureApp.app/Contents/Info.plist" >/dev/null
-echo "==> done: $OUT/Liltwing.app $OUT/FixtureApp.app $OUT/freefall-client"
+plutil -lint "$OUT/Lit.app/Contents/Info.plist" "$OUT/FixtureApp.app/Contents/Info.plist" >/dev/null
+echo "==> done: $OUT/Lit.app $OUT/FixtureApp.app $OUT/freefall-client"
 if [ -z "$SIGN_ID" ]; then
   echo "    signing: ad hoc. Each rebuild drops macOS permissions (Screen Recording, Accessibility, Microphone)."
   echo "    make app signs with a stable identity so they stay; FREEFALL_SIGN_ID signs with a Developer ID (docs/app.md)."

@@ -771,7 +771,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("The first look needs Freefall to start its own brain on this Mac (Settings > Brain).")
+            failPending("The first look needs Lit to start its own brain on this Mac (Settings > Brain).")
             return
         }
         status = .connecting
@@ -1028,7 +1028,7 @@ final class AppState: ObservableObject {
             if n.full != n.short { self?.showProblem(n.full) }
         }
         s.events.clock = { [weak self] c in self?.clock(c) }
-        s.events.log = { NSLog("Freefall: %@", $0) }
+        s.events.log = { NSLog("Lit: %@", $0) }
     }
 
     /// `replay`: History's "Replay in Dry-run". The title may have been written
@@ -1563,7 +1563,7 @@ enum HistoryStore {
     /// Off for `--self-test`: its dry run never reads or joins the user's history.
     static var enabled = true
     static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Liltwing")
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lit")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("history.json")
     }

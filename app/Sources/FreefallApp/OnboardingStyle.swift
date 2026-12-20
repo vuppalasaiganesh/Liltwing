@@ -9,19 +9,19 @@ enum OB {
     struct Pair: Equatable { let light: UInt32, dark: UInt32 }
 
     // Text and surfaces
-    static let inkHex = Pair(light: 0x15171C, dark: 0xF3F4F7)
-    static let ink2Hex = Pair(light: 0x50555F, dark: 0xB4B9C4)
-    static let surfaceHex = Pair(light: 0xFFFFFF, dark: 0x17191F)
-    static let cardHex = Pair(light: 0xF6F7F9, dark: 0x22252D)
-    static let cardOnHex = Pair(light: 0xFFF3EE, dark: 0x3A2620)
+    static let inkHex = Pair(light: 0x17142A, dark: 0xF4F1FF)
+    static let ink2Hex = Pair(light: 0x524D6B, dark: 0xBAB3D4)
+    static let surfaceHex = Pair(light: 0xFCFBFF, dark: 0x15121F)
+    static let cardHex = Pair(light: 0xF2EFFC, dark: 0x221E33)
+    static let cardOnHex = Pair(light: 0xEAE3FF, dark: 0x2E2550)
     /// Buttons and the selected border. White text on it passes AA in both modes.
-    static let actionHex = Pair(light: 0xC93C12, dark: 0xC93C12)
+    static let actionHex = Pair(light: 0x5B36D6, dark: 0x5B36D6)
     static let actionTextHex = Pair(light: 0xFFFFFF, dark: 0xFFFFFF)
     /// Accent text (links, "Selected"): on surface and card.
-    static let accentTextHex = Pair(light: 0xB33A10, dark: 0xFF9A78)
+    static let accentTextHex = Pair(light: 0x5530CC, dark: 0xC2B0FF)
     /// Granted.
-    static let okHex = Pair(light: 0x137A50, dark: 0x4FD39A)
-    static let lineHex = Pair(light: 0xD5D8DE, dark: 0x3A3E48)
+    static let okHex = Pair(light: 0x0F7A55, dark: 0x5EE0A8)
+    static let lineHex = Pair(light: 0xD9D3EE, dark: 0x3A3452)
     /// Hero text on the sky band.
     static let heroInkHex = Pair(light: 0x15171C, dark: 0xFFFFFF)
 
@@ -57,8 +57,8 @@ enum OB {
 
     /// The sky band: day in light mode, dusk in dark mode. Hero text sits on
     /// its lightest (light) or darkest (dark) stop; both are checked.
-    static let skyLight: [UInt32] = [0xA9C6F2, 0xD3DCEF, 0xF8D9C2, 0xF6BE9E]
-    static let skyDark: [UInt32] = [0x121A33, 0x1E2747, 0x3B2E4A, 0x5A3542]
+    static let skyLight: [UInt32] = [0xC9B8FF, 0xDCD2FF, 0xF1E6FF, 0xFFE4C8]
+    static let skyDark: [UInt32] = [0x0D0A1A, 0x1C1440, 0x33206B, 0x4A2A7A]
 
     static func sky(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(colors: (scheme == .dark ? skyDark : skyLight).map { Color(nsColor: NSColor(hex: $0)) },

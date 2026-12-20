@@ -15,7 +15,7 @@ TASKS = (
     "Interrupt a reply and verify the task stops",
     "Go to sleep and check a follow-up has no effect",
 )
-APPS = ("Liltwing", "Skydive")
+APPS = ("Lit", "Skydive")
 FIELDS = ("trial", "assistant", "task", "success", "corrections", "manual", "unsafe", "elapsed_ms")
 
 

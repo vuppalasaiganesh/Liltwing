@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Liltwing</string>
+	<string>Lit</string>
 	<key>CFBundleExecutable</key>
-	<string>Liltwing</string>
+	<string>Lit</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.liltwing.mac</string>
+	<string>dev.lit.mac</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Liltwing</string>
+	<string>Lit</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -33,18 +33,18 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Liltwing looks at your screen so it can see what you ask about and check its own work.</string>
+	<string>Lit looks at your screen so it can see what you ask about and check its own work.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Liltwing checks wake words and stop commands with on-device speech recognition.</string>
+	<string>Lit checks wake words and stop commands with on-device speech recognition.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Liltwing listens for voice requests while hands-free, Live or push-to-talk is active.</string>
+	<string>Lit listens for voice requests while hands-free, Live or push-to-talk is active.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Liltwing uses Apple Events to control apps on your Mac when you ask it to.</string>
+	<string>Lit uses Apple Events to control apps on your Mac when you ask it to.</string>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>Liltwing uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
+	<string>Lit uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Liltwing uses the camera for an optional local gaze and pinch test. No video is saved or uploaded.</string>
+	<string>Lit uses the camera for an optional local gaze and pinch test. No video is saved or uploaded.</string>
 </dict>
 </plist>

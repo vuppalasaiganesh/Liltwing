@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Freefall design tokens. Every colour, font,
+/// Lit design tokens (a violet "glow" theme on night surfaces). Every colour, font,
 /// radius, spring and timing used by the overlay and the app comes from here.
 public enum Theme {
     /// Light/dark colour from two hex values (alpha optional).
@@ -13,24 +13,24 @@ public enum Theme {
     }
 
     public enum Palette {
-        public static let canopy = dynamic(0xFF6233, 0xFF7246)
-        public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
-        public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
-        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.12, da: 0.16)
-        public static let sky = dynamic(0x5E9BFF, 0x7EAFFF)
-        public static let hold = dynamic(0xF2A600, 0xFFBB2E)
+        public static let canopy = dynamic(0x6D4AE8, 0x9B7BFF)
+        public static let canopyHi = dynamic(0x9C7BFF, 0xC2ADFF)
+        public static let canopyDeep = dynamic(0x4B2BC4, 0x7653F0)
+        public static let canopySoft = dynamic(0x6D4AE8, 0x9B7BFF, la: 0.12, da: 0.18)
+        public static let sky = dynamic(0x16A3C4, 0x4FD2EE)
+        public static let hold = dynamic(0xE8A800, 0xFFD23F)
         public static let holdDeep = dynamic(0xD48A00, 0xE8A010)
         public static let cutaway = dynamic(0xE3365A, 0xFF5577)
         public static let landed = dynamic(0x1FA971, 0x38C98B)
-        public static let ink = dynamic(0x15171C, 0xF3F4F7)
-        public static let ink2 = dynamic(0x5A606C, 0xA4A9B5)
-        public static let ink3 = dynamic(0x8C919C, 0x6D7380)
+        public static let ink = dynamic(0x17142A, 0xF4F1FF)
+        public static let ink2 = dynamic(0x5B5675, 0xB1AACB)
+        public static let ink3 = dynamic(0x8D88A6, 0x726C8C)
         public static let hairline = dynamic(0x15171C, 0xFFFFFF, la: 0.10, da: 0.09)
         public static let hairlineStrong = dynamic(0x15171C, 0xFFFFFF, la: 0.16, da: 0.16)
-        public static let surface = dynamic(0xFFFFFF, 0x1D1F26)
-        public static let surfaceSunken = dynamic(0xF2F3F5, 0x15171C)
-        public static let materialTint = dynamic(0xFFFFFF, 0x1E2028, la: 0.72, da: 0.78)
-        public static let stratos = Color(nsColor: NSColor(hex: 0x0E1222))
+        public static let surface = dynamic(0xFCFBFF, 0x1A1728)
+        public static let surfaceSunken = dynamic(0xF1EEFB, 0x12101D)
+        public static let materialTint = dynamic(0xFAF8FF, 0x1B1830, la: 0.74, da: 0.82)
+        public static let stratos = Color(nsColor: NSColor(hex: 0x0D0A1A))
     }
 
     public enum Gradient {
@@ -46,17 +46,17 @@ public enum Theme {
         }
         /// Altitude: high (cool) to horizon (warm), for onboarding art.
         public static let altitude = LinearGradient(
-            colors: [Color(nsColor: NSColor(hex: 0x8DB3EC)), Color(nsColor: NSColor(hex: 0xC9D3EA)), Color(nsColor: NSColor(hex: 0xF6C9A8)), Color(nsColor: NSColor(hex: 0xF4A27C))],
+            colors: [Color(nsColor: NSColor(hex: 0x2B1E6B)), Color(nsColor: NSColor(hex: 0x5B3FD0)), Color(nsColor: NSColor(hex: 0xA98BFF)), Color(nsColor: NSColor(hex: 0xFFD8A8))],
             startPoint: .top, endPoint: .bottom)
     }
 
     public enum Typography {
-        public static let display = Font.system(size: 26, weight: .semibold)
-        public static let title = Font.system(size: 15, weight: .semibold)
-        public static let headline = Font.system(size: 13, weight: .semibold)
+        public static let display = Font.system(size: 26, weight: .bold, design: .rounded)
+        public static let title = Font.system(size: 15, weight: .semibold, design: .rounded)
+        public static let headline = Font.system(size: 13, weight: .semibold, design: .rounded)
         public static let body = Font.system(size: 13)
-        public static let bubble = Font.system(size: 13.5, weight: .medium)
-        public static let label = Font.system(size: 12, weight: .semibold)
+        public static let bubble = Font.system(size: 13.5, weight: .medium, design: .rounded)
+        public static let label = Font.system(size: 12, weight: .semibold, design: .rounded)
         public static let callout = Font.system(size: 12)
         public static let caption = Font.system(size: 11, weight: .medium)
         public static let mono = Font.system(size: 11, design: .monospaced)
@@ -64,8 +64,8 @@ public enum Theme {
     }
 
     public enum Radius {
-        public static let bubble: CGFloat = 14, popover: CGFloat = 14, window: CGFloat = 12, card: CGFloat = 10
-        public static let field: CGFloat = 8, button: CGFloat = 7, segment: CGFloat = 7, keycap: CGFloat = 8
+        public static let bubble: CGFloat = 18, popover: CGFloat = 18, window: CGFloat = 16, card: CGFloat = 14
+        public static let field: CGFloat = 10, button: CGFloat = 10, segment: CGFloat = 9, keycap: CGFloat = 8
     }
 
     public enum Space {

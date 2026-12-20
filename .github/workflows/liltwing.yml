@@ -1,4 +1,4 @@
-name: Liltwing offline checks
+name: Lit offline checks
 on:
   workflow_dispatch:
 permissions:

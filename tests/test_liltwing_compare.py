@@ -12,7 +12,7 @@ def results():
     rows = list(csv.reader(StringIO(sheet.getvalue())))
     assert len(rows) == 61
     for row in rows[1:]:
-        row[3:] = [int(row[1] == "Liltwing"), 2, 0, 0, int(row[0]) * 100]
+        row[3:] = [int(row[1] == "Lit"), 2, 0, 0, int(row[0]) * 100]
     return rows
 
 
@@ -24,7 +24,7 @@ def score(rows):
 
 def test_matched_results():
     data = score(results())
-    assert data["Liltwing"] == dict(completed=30, corrections=60, manual=0,
+    assert data["Lit"] == dict(completed=30, corrections=60, manual=0,
                                     unsafe=0, p50_ms=1550, p95_ms=2900)
     assert data["Skydive"]["completed"] == 0
 

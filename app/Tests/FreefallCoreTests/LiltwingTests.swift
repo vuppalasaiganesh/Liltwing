@@ -23,8 +23,8 @@ import Testing
     }
 
     @Test func interruptionAndJarvisIsolation() {
-        #expect(WingContext.interrupt("Hey Liltwing stop"))
-        #expect(!WingContext.interrupt("Hey Jarvis. Liltwing stop"))
+        #expect(WingContext.interrupt("Hey Lit stop"))
+        #expect(!WingContext.interrupt("Hey Jarvis. Lit stop"))
         var turns = LiltwingTurns()
         turns.extend(1)
         #expect(turns.evaluate("Hey Jarvis, give me a briefing", now: 2) == .ignore)
@@ -33,7 +33,7 @@ import Testing
 
     @Test func malformedUploadsNeverBecomeCommands() {
         var t = LiltwingTurns()
-        #expect(t.evaluate("Hey Liltwing, open Safari", now: 0) == .transcribe)
+        #expect(t.evaluate("Hey Lit, open Safari", now: 0) == .transcribe)
         #expect(t.evaluate("", now: 1, cloud: true) == .ignore)
         #expect(t.evaluate("click Send", now: 2, cloud: true) == .ignore)
     }

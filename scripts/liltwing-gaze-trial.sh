@@ -12,15 +12,15 @@ export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
 swift build --disable-sandbox --disable-index-store -Xswiftc -gnone --jobs 2 --product FreefallApp
 dir="$(mktemp -d "/private/tmp/liltwing-gaze.XXXXXXXX")"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$dir"' EXIT
-out="$dir/Liltwing Trial.app/Contents"
+out="$dir/Lit Trial.app/Contents"
 mkdir -p "$out/MacOS"
-cp .build/debug/FreefallApp "$out/MacOS/Liltwing"
+cp .build/debug/FreefallApp "$out/MacOS/Lit"
 cp Resources/Freefall-Info.plist "$out/Info.plist"
-plutil -replace CFBundleIdentifier -string dev.liltwing.preview "$out/Info.plist"
-plutil -replace CFBundleDisplayName -string "Liltwing Trial" "$out/Info.plist"
-plutil -replace CFBundleName -string "Liltwing Trial" "$out/Info.plist"
+plutil -replace CFBundleIdentifier -string dev.lit.preview "$out/Info.plist"
+plutil -replace CFBundleDisplayName -string "Lit Trial" "$out/Info.plist"
+plutil -replace CFBundleName -string "Lit Trial" "$out/Info.plist"
 scripts/landmarks.sh "$out"
-codesign --force --options runtime --entitlements Resources/Freefall.entitlements --sign - "$dir/Liltwing Trial.app"
+codesign --force --options runtime --entitlements Resources/Freefall.entitlements --sign - "$dir/Lit Trial.app"
 for key in NSSpeechRecognitionUsageDescription NSMicrophoneUsageDescription NSCameraUsageDescription; do
     plutil -extract "$key" raw "$out/Info.plist" >/dev/null
 done
@@ -28,5 +28,5 @@ done
 # process can inherit a terminal's identity and crash on the speech prompt.
 echo "Preview diagnostics $dir"
 touch "$dir/counts"
-open -n -W --stdout "$dir/counts" "$dir/Liltwing Trial.app" --args --gaze-trial "${1:-}"
+open -n -W --stdout "$dir/counts" "$dir/Lit Trial.app" --args --gaze-trial "${1:-}"
 cat "$dir/counts"

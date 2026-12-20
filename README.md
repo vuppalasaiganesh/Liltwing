@@ -1,4 +1,4 @@
-# Liltwing
+# Lit
 
 A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://github.com/walidboulanouar/freefall). Designed for an 8 GB Apple Silicon Mac.
 
@@ -8,11 +8,11 @@ A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://g
 
 The [local gaze lab](docs/LILTWING-READINESS.md#local-gaze-lab) starts in preview. After calibration, **Arm desktop clicks** enables real presses in supported apps. Wait for the teal outline on the intended button. Say **“click that”** with local voice enabled, or spread your thumb and index finger and then pinch. Holding an open palm stops tracking. Looking alone never presses a button.
 
-Liltwing uses macOS Accessibility to find labelled buttons, links, tabs and other pressable controls across apps and browser pages. It follows the visible control under your gaze. A teal outline shows the actual target. Familiar navigation buttons and ordinary HTTP(S) links can be pressed once. When prompted, repeat the same input within five seconds for an unfamiliar control. Recognized sensitive actions are blocked. Labels can be misleading, so check the outline and use disposable data during testing.
+Lit uses macOS Accessibility to find labelled buttons, links, tabs and other pressable controls across apps and browser pages. It follows the visible control under your gaze. A teal outline shows the actual target. Familiar navigation buttons and ordinary HTTP(S) links can be pressed once. When prompted, repeat the same input within five seconds for an unfamiliar control. Recognized sensitive actions are blocked. Labels can be misleading, so check the outline and use disposable data during testing.
 
 Apple Silicon bundles use MobileGaze MobileOne S0 for local gaze estimation and MediaPipe for face and hand landmarks. [Model setup and test results](docs/LILTWING-READINESS.md#pretrained-landmarks-on-apple-silicon) cover the build downloads, the Apple Vision fallback and hardware limits. Nine-point calibration fits a personal gaze model. **Train pinch** optionally learns from your own finger spacing in memory. No camera frames or gesture samples are sent to a provider. This separate local voice listener needs no wake word while armed. Regular hands-free mode must be off.
 
-**Visual clicks** is an optional fallback for pixel-only controls such as canvas buttons. Enable it before calibration. It requires Screen Recording permission and processes a small crop locally. When no accessible action is available, an **orange outline** marks recognized English text, rectangular controls or isolated high-contrast icons. Keep looking at the highlighted item and repeat “click that” twice, or pinch twice with a release between them, within five seconds. Liltwing takes another look before sending a click to the foreground process. See [visual selection](docs/LILTWING-READINESS.md#visual-selection) for limits.
+**Visual clicks** is an optional fallback for pixel-only controls such as canvas buttons. Enable it before calibration. It requires Screen Recording permission and processes a small crop locally. When no accessible action is available, an **orange outline** marks recognized English text, rectangular controls or isolated high-contrast icons. Keep looking at the highlighted item and repeat “click that” twice, or pinch twice with a release between them, within five seconds. Lit takes another look before sending a click to the foreground process. See [visual selection](docs/LILTWING-READINESS.md#visual-selection) for limits.
 
 The prototype requires macOS Accessibility permission and one display. An app does not need to expose an accessibility tree for visual clicks. Protected content, fast or changing targets and unrecognized objects may have no selectable target. OCR can misread labels and geometry cannot determine what an icon does. Use non-sensitive test content. Real accuracy and compatibility remain unmeasured.
 
@@ -22,11 +22,11 @@ The prototype requires macOS Accessibility permission and one display. An app do
 
 ## How conversations work
 
-Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freefall” phrase is also recognized. Close spellings such as “Lil Twing” or “Little Wing” count, and an “okay” may come first. A chime means Liltwing is listening; start speaking right away. A command can follow in the same breath, after a pause, or in the next 30 seconds. Speak one request at a time.
+Once enabled for the session, say **“Hey Lit”**. The older “Hey Freefall” phrase is also recognized. Close spellings such as “Lil Twing” or “Little Wing” count, and an “okay” may come first. A chime means Lit is listening; start speaking right away. A command can follow in the same breath, after a pause, or in the next 30 seconds. Speak one request at a time.
 
 | Example | Intended behavior |
 | --- | --- |
-| “Hey Liltwing, open Safari.” | Request an app launch through the existing mode and safety checks. |
+| “Hey Lit, open Safari.” | Request an app launch through the existing mode and safety checks. |
 | “New tab.” | Use the browser shortcut when Freefall recognizes the active browser. |
 | “Where is the Search button?” | Ask the planner to interpret screen context. Use Guide mode for explanation only. |
 | “Click it.” | Reuse the last named button in the same foreground app for up to 30 seconds, or ask for its name. |
@@ -39,7 +39,7 @@ Once enabled for the session, say **“Hey Liltwing”**. The older “Hey Freef
 | “Send it.” → “Confirm send.” | Only for a verified Codex draft. Confirm within 15 seconds. |
 | “Cancel draft.” | Discard the staged text. |
 | “Go to sleep.” | End follow-ups and return to local wake detection. |
-| “Stop.” | While awake, stop the task and disable hands-free. Say “Liltwing stop” during spoken replies or uploads. |
+| “Stop.” | While awake, stop the task and disable hands-free. Say “Lit stop” during spoken replies or uploads. |
 
 Drafts are capped at 1,800 UTF-8 bytes. The client checks the app, window, field and text. To request submission, say “send it” within 30 seconds of verified insertion. Both recognizers must agree on each confirmation phrase. A changed Send button cancels submission. Clearing the composer cannot prove delivery. Voice recognition cannot authenticate the speaker. Use only disposable data during testing. Other requests use Freefall's usual action and confirmation rules.
 

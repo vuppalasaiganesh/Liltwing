@@ -162,7 +162,7 @@ final class WingVisionLab: NSObject, ObservableObject, NSWindowDelegate {
         guard let screen = NSScreen.main else { return }
         let w = NSWindow(contentRect: .zero, styleMask: [.titled,.closable], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
-        w.title = "Liltwing • Local gaze lab"
+        w.title = "Lit • Local gaze lab"
         w.sharingType = .none
         w.contentView = NSHostingView(rootView: WingGrid(lab: self))
         w.setFrame(screen.visibleFrame, display: true)

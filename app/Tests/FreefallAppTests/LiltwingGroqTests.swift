@@ -4,8 +4,8 @@ import Testing
 
 @Suite struct LiltwingGroqTests {
     @Test func recognizerResponse() throws {
-        let data = Data(#"{"text":"Hey Liltwing, open Safari."}"#.utf8)
-        #expect(try LiltwingGroq.decode(data, status: 200) == "Hey Liltwing, open Safari.")
+        let data = Data(#"{"text":"Hey Lit, open Safari."}"#.utf8)
+        #expect(try LiltwingGroq.decode(data, status: 200) == "Hey Lit, open Safari.")
         #expect(throws: LiltwingGroq.Failure.quota) { try LiltwingGroq.decode(data, status: 429) }
         #expect(throws: LiltwingGroq.Failure.key) { try LiltwingGroq.decode(data, status: 401) }
         #expect(throws: LiltwingGroq.Failure.key) { try LiltwingGroq.decode(data, status: 403) }
