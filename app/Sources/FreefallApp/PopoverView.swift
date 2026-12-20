@@ -36,19 +36,23 @@ struct PopoverView: View {
             if let offer = state.modelOffer {
                 modelOffer(offer).padding(.horizontal, 14).padding(.bottom, 10)
             }
-            if state.wingActive || state.wingMessage != "Off" {
+            if state.status == .connected || state.wingActive || state.wingMessage != "Off" {
                 HStack(spacing: 10) {
                     Image(systemName: state.wingActive ? "waveform.circle.fill" : "mic.slash")
                         .font(.title2).foregroundStyle(state.wingActive ? P.landed : P.hold)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(state.wingMessage).font(T.callout).fixedSize(horizontal: false, vertical: true)
-                        Text(state.wingActive ? "Groq · ChatGPT   •   " + String(state.wingCount) + "/95 clips" : "Microphone off")
+                        Text(state.wingMessage == "Off" ? "Hey Wing is off" : state.wingMessage)
+                            .font(T.callout).fixedSize(horizontal: false, vertical: true)
+                        Text(state.wingActive ? state.wingTranscriberLabel + " · " + state.model + "   •   " + String(state.wingCount) + " clips today"
+                                              : "Say “Hey Wing”, then your request")
                             .font(.caption).foregroundStyle(P.ink2)
                     }
                     Spacer()
                     if state.wingActive {
                         Button("Stop") { state.stop() }.keyboardShortcut(.cancelAction)
-                    } else { Button("Voice") { openSettings() } }
+                    } else {
+                        Button("Start") { state.wing.enable() }.disabled(state.live || state.listening)
+                    }
                 }.padding(10).background(P.hairline, in: RoundedRectangle(cornerRadius: 8))
                  .padding(.horizontal, 14).padding(.bottom, 10)
             }

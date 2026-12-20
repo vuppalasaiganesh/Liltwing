@@ -43,6 +43,11 @@ from urllib.parse import urljoin, urlsplit
 # The public repo the releases come from. scripts/export_public.py rewrites
 # it to the repo named by --repo-url.
 FEED_REPO = "walidboulanouar/freefall"
+# A renamed build (Wing) names its own repo, so it is never offered the
+# original app's release. Only a plain "owner/name" is accepted.
+_repo = os.environ.get("FREEFALL_UPDATE_REPO", "")
+if re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", _repo):
+    FEED_REPO = _repo
 USER_AGENT = "Freefall-update-check"
 TIMEOUT = 10.0  # seconds per connect and per read
 MANIFEST_NAME = "freefall-update.json"

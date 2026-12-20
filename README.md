@@ -1,8 +1,17 @@
 # Wing
 
-A hands-free Mac assistant for short spoken tasks, built on [Freefall](https://github.com/walidboulanouar/freefall). Designed for an 8 GB Apple Silicon Mac.
+A hands-free Mac assistant built on [Freefall](https://github.com/walidboulanouar/freefall). Everything Freefall does, plus "Hey Wing", look-and-pinch clicking and dictation. Apple Silicon, macOS 14 or later.
 
-**Development preview · no installer or release yet.** The native target builds and the offline checks run. A live microphone, cloud services and desktop control have not been validated together. [Read the readiness checklist](docs/LILTWING-READINESS.md).
+**Preview.** Build the installer with `make dmg` (writes `dist/Wing.dmg`, with the brain inside, so no Python is needed), or build from source with `make app`. The DMG is ad-hoc signed: on another Mac, right-click Wing.app and choose Open the first time. [Wing compared with Freefall](docs/WING-VS-FREEFALL.md) · [Wing compared with OpenAI Skydive](docs/WING-VS-SKYDIVE.md) · [Readiness checklist](docs/LILTWING-READINESS.md)
+
+## Quick start
+
+1. Open Wing and pick a model: Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, a local Ollama model or your ChatGPT plan. Paste its key in Settings > Keys.
+2. Allow Accessibility, Screen Recording, Microphone and Speech Recognition when asked.
+3. Click **Start** next to "Hey Wing" in the menu, or turn on Settings > Voice > "Start Hey Wing when Wing opens".
+4. Say "Hey Wing, open Safari". Wing starts in Dry-run, which plans every step and clicks nothing. Switch the mode when you trust it.
+
+Hands-free speech uses the key you already have. **Automatic** picks Gemini, OpenAI or Groq to match your model, then any saved key, then the Mac's own recognizer, which needs no key at all. Pick one yourself in Settings > Voice > Speech service.
 
 ## Look, then speak or pinch
 
@@ -46,9 +55,9 @@ Drafts are capped at 1,800 UTF-8 bytes. The client checks the app, window, field
 ## Data and cost
 
 - The native Mac client buffers mono 24 kHz audio in memory. Short segments go to Apple's on-device English speech recognizer. If on-device recognition is unavailable, hands-free stays off.
-- While asleep, a locally recognized wake phrase is required. Commands and follow-ups can send the full clip, including brief pre-roll, to Groq Whisper Large V3. Misrecognition can cause unintended sharing. Local stop and other-assistant checks run before upload. An utterance longer than the clip limit is dropped.
-- The planner uses the existing ChatGPT sign-in through Freefall's restricted Codex CLI adapter. Commands and selected screen context may be sent to OpenAI. Local shortcuts can skip planning. Normal Freefall history and memory settings still apply. Review them before live use.
-- Use only a Groq **Free** organization. The app requires acknowledgement and stores a key in login Keychain. It cannot verify billing status. [Groq quotas](https://console.groq.com/docs/rate-limits) and ChatGPT plan limits apply. A local guard allows up to nine attempts per rolling minute and 95 per rolling day. Provider quotas can be lower. No automatic paid fallback. Stop at quota or authentication errors. No credentials belong in Git.
+- While asleep, a locally recognized wake phrase is required. Commands and follow-ups then go to the speech service in Settings > Voice: Gemini, OpenAI Whisper or Groq Whisper (the full clip, including brief pre-roll), or the Mac's own recognizer, which sends nothing. Misrecognition can cause unintended sharing. Local stop and other-assistant checks run before upload. An utterance longer than the clip limit is dropped.
+- The planner is whatever model you picked, as in Freefall. Commands and selected screen context go to that provider. Local shortcuts can skip planning. Normal Freefall history and memory settings still apply. Review them before live use.
+- Keys live in the login Keychain (Settings > Keys). A local guard caps hands-free requests at 20 a minute and 1,500 a day for paid keys, and 9 a minute and 95 a day on Groq's free plan. Provider quotas can be lower. Hands-free stops at quota or authentication errors. No credentials belong in Git.
 - The native app defaults to loopback port 18765. No Jarvis service, keybinding, files or settings are needed. The inherited standalone CLI has separate defaults. Avoid running it on Jarvis's port.
 - No local LLM or Whisper model download is needed for this path. Existing Freefall options are still present. The custom hands-free path is separate from Live and push-to-talk. Enable system spoken replies for audio feedback.
 
@@ -56,15 +65,15 @@ Drafts are capped at 1,800 UTF-8 bytes. The client checks the app, window, field
 
 Run `scripts/liltwing-check.sh` with macOS Swift 6 tools. It builds a standalone offline test runner and compiles the native FreefallApp target with two jobs. It does not launch the app, install software, read keys, use the microphone, or make provider calls.
 
-The hands-free UI lives in Settings → Voice. It defaults to off on every launch. Future test sessions require ChatGPT plan mode, a local backend, a Free-tier Groq key, speech and microphone permissions, confirmations on, and system voice. Start in Dry-run with synthetic data. Keep Live, Drive and local-only transcription off for this cloud path.
+The hands-free controls live in the menu and in Settings → Voice. Hands-free needs the local brain, confirmations on, and speech and microphone permissions. It stays off in Drive mode and while Live or push-to-talk is running. With "Voice stays on this Mac" or a local speech model, it uses the Mac's recognizer only. Start in Dry-run with synthetic data.
 
 | Code | Purpose |
 | --- | --- |
 | [Core](app/Sources/FreefallCore/Liltwing.swift) | Turn state, audio segmentation, request formatting and draft handling |
 | [Conversation](app/Sources/FreefallCore/LiltwingSession.swift) | Context, browser workflow, submission checks and request limits |
 | [Editor](app/Sources/FreefallClient/WingEditor.swift) | Accessibility focus, text verification and Codex button matching |
-| [Mac integration](app/Sources/FreefallApp/LiltwingVoice.swift) | Permissions, recognition, playback suppression, Groq transport, dispatch |
+| [Mac integration](app/Sources/FreefallApp/LiltwingVoice.swift) | Permissions, recognition, playback suppression, speech transport (Gemini, OpenAI, Groq, on-device), dispatch |
 | [ChatGPT adapter](src/freefall/providers/chatgpt.py) | Restricted Codex CLI planning and ChatGPT account check |
 | [Checks](scripts/LiltwingChecks.swift) | Offline regression cases using synthetic data |
 
-Based on upstream commit `818960335a6a40b18035f57f6173a510d3bdac7c`. The [MIT license](LICENSE) and upstream history are preserved. [Freefall documentation](FREEFALL.md) describes the original project. Its releases and installation instructions are for Freefall. Inherited CI and publishing workflows are archived under docs/upstream.
+Includes upstream Freefall through commit `67d3757`. The [MIT license](LICENSE) and upstream history are preserved. [Freefall documentation](FREEFALL.md) describes the original project. Its releases and installation instructions are for Freefall. Inherited CI and publishing workflows are archived under docs/upstream.

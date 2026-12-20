@@ -159,19 +159,81 @@ public enum LiltwingAudio {
     }
 }
 
+/// Where "Hey Wing" sends the command audio after the on-device wake check.
+/// Any of these works; `device` needs no key and keeps the audio on the Mac.
+public enum WingTranscriber: String, CaseIterable, Sendable {
+    case auto, gemini, openai, groq, device
+
+    public var label: String {
+        switch self {
+        case .auto: return "Automatic"
+        case .gemini: return "Gemini"
+        case .openai: return "OpenAI"
+        case .groq: return "Groq"
+        case .device: return "On this Mac (no key)"
+        }
+    }
+
+    /// Keychain accounts that can hold this provider's key, first wins.
+    public var accounts: [String] {
+        switch self {
+        case .gemini: return ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
+        case .openai: return ["OPENAI_API_KEY"]
+        case .groq: return ["GROQ_API_KEY", "LILTWING_GROQ_FREE"]
+        case .auto, .device: return []
+        }
+    }
+
+    /// Daily and per-minute caps that guard against a runaway microphone.
+    /// Groq's free plan is small; paid keys get more room.
+    public var limits: (day: Int, minute: Int) {
+        switch self {
+        case .groq: return (95, 9)
+        case .device: return (100_000, 1000)
+        default: return (1500, 20)
+        }
+    }
+
+    /// Picks a concrete transcriber. A choice the user made wins when its key
+    /// exists; Automatic prefers the provider of the model in use, then any key,
+    /// then the Mac's own recognizer, so hands-free never needs a particular key.
+    public static func resolve(_ choice: WingTranscriber, modelProvider: String, keepLocal: Bool,
+                               hasKey: (String) -> Bool) -> WingTranscriber {
+        if keepLocal { return .device }
+        func usable(_ t: WingTranscriber) -> Bool { t == .device || t.accounts.contains(where: hasKey) }
+        if choice != .auto { return usable(choice) ? choice : .device }
+        let p = modelProvider.lowercased()
+        let preferred: WingTranscriber? = p.contains("gemini") || p.contains("google") ? .gemini
+            : p.contains("openai") || p.contains("chatgpt") || p.contains("codex") ? .openai
+            : p.contains("groq") ? .groq : nil
+        if let preferred, usable(preferred) { return preferred }
+        return [.gemini, .openai, .groq].first(where: usable) ?? .device
+    }
+}
+
 public enum LiltwingUpload {
-    public static func request(_ pcm: Data, key: String) -> URLRequest {
+    /// The prompt teaches the transcriber the invented wake name's spelling. It
+    /// holds no command, so an echoed prompt can only ever be a bare wake phrase.
+    static let hint = "Hey Wing."
+    public static let geminiModel = "gemini-3.5-flash-lite"
+
+    public static func request(_ pcm: Data, key: String, via provider: WingTranscriber = .groq) -> URLRequest {
+        switch provider {
+        case .gemini: return gemini(pcm, key: key)
+        case .openai: return whisper(pcm, key: key, url: "https://api.openai.com/v1/audio/transcriptions", model: "whisper-1")
+        default: return whisper(pcm, key: key, url: "https://api.groq.com/openai/v1/audio/transcriptions", model: "whisper-large-v3")
+        }
+    }
+
+    static func whisper(_ pcm: Data, key: String, url: String, model: String) -> URLRequest {
         let boundary = UUID().uuidString
-        var r = URLRequest(url: URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!)
+        var r = URLRequest(url: URL(string: url)!)
         r.httpMethod = "POST"
         r.timeoutInterval = 12
         r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         r.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
         var body = Data()
-        // The prompt teaches Whisper the invented wake name's spelling. It holds
-        // no command, so an echoed prompt can only ever be a bare wake phrase.
-        for (name, value) in [("model", "whisper-large-v3"), ("language", "en"), ("temperature", "0"),
-                              ("prompt", "Hey Wing.")] {
+        for (name, value) in [("model", model), ("language", "en"), ("temperature", "0"), ("prompt", hint)] {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
@@ -181,6 +243,32 @@ public enum LiltwingUpload {
         return r
     }
 
+    static func gemini(_ pcm: Data, key: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(geminiModel):generateContent")!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 15
+        r.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let instruction = "Transcribe this English speech exactly as spoken. The assistant's name is Wing (\(hint)). Reply with the words only, no quotes or notes. If there is no speech, reply with nothing."
+        let payload: [String: Any] = [
+            "contents": [["role": "user", "parts": [
+                ["inline_data": ["mime_type": "audio/wav", "data": LiltwingAudio.wav(pcm).base64EncodedString()]],
+                ["text": instruction],
+            ]]],
+            "generationConfig": ["temperature": 0, "maxOutputTokens": 200],
+        ]
+        r.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        return r
+    }
+
+    /// Text from either response shape: Whisper's `{"text"}` or Gemini's candidates.
+    public static func text(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let t = json["text"] as? String { return t }
+        guard let parts = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+        else { return nil }
+        return parts.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 /// Stages single-line dictation locally. Final placement uses Freefall's quoted instant type command.

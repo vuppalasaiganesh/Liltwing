@@ -13,23 +13,24 @@ private final class DirectOnly: NSObject, URLSessionTaskDelegate {
 
 enum LiltwingGroq {
     enum Failure: Error, Equatable { case quota, key, provider, empty }
+    /// Kept for keys saved by Liltwing and Lit.
     static let account = "LILTWING_GROQ_FREE"
-    static func transcribe(_ pcm: Data, key: String) async throws -> String {
+    static func transcribe(_ pcm: Data, key: String, via provider: WingTranscriber = .groq) async throws -> String {
         let client = URLSession(configuration: .ephemeral, delegate: DirectOnly(), delegateQueue: nil)
         defer { client.invalidateAndCancel() }
-        let (data, response) = try await client.data(for: LiltwingUpload.request(pcm, key: key))
+        let (data, response) = try await client.data(for: LiltwingUpload.request(pcm, key: key, via: provider))
         return try decode(data, status: (response as? HTTPURLResponse)?.statusCode)
     }
 
     static func decode(_ data: Data, status: Int?) throws -> String {
-        struct Response: Decodable { let text: String }
         switch status {
         case 200: break
+        case 400 where String(decoding: data, as: UTF8.self).contains("API_KEY"): throw Failure.key
         case 401, 403: throw Failure.key
         case 429: throw Failure.quota
         default: throw Failure.provider
         }
-        let text = try JSONDecoder().decode(Response.self, from: data).text
+        guard let text = LiltwingUpload.text(from: data) else { throw Failure.provider }
         guard !LiltwingTurns.words(text).isEmpty else { throw Failure.empty }
         return text
     }
@@ -67,6 +68,7 @@ final class LiltwingVoice {
     private var blockedUntil = 0.0
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var key = ""
+    private var transcriber: WingTranscriber = .device
     private var owner: ObjectIdentifier?
     private var mode: InputMode?
     private var pending = false
@@ -86,18 +88,21 @@ final class LiltwingVoice {
 
     private func eligible(_ s: AppState) -> Bool {
         s.status == .connected && s.disclosureAccepted && s.confirmRisky && !s.live && !s.listening &&
-        s.useChatGPTPlan && s.voiceEngine == .system && !s.voiceKeptLocal && s.forcedMode == nil &&
+        s.forcedMode == nil &&
         s.brainURL == Freefall.defaultBrainURL && s.session?.stopped == false && s.mode != .drive
     }
 
     func enable() {
         guard let s = state, eligible(s), let client = s.session else {
-            state?.wingMessage = "Connect the ChatGPT plan on the default local endpoint. Enable confirmations, choose system voice and leave Live, local-only speech and Drive off."
+            state?.wingMessage = "Connect Wing to its brain with any model, keep confirmations on, and leave Live, push-to-talk and Drive off."
             return
         }
-        guard let secret = KeychainStore.read(account: LiltwingGroq.account), secret.hasPrefix("gsk_") else {
-            s.wingMessage = "Save your Groq Free key first."
-            return
+        let choice = WingTranscriber(rawValue: s.defaults.string(forKey: "wingTranscriber") ?? "") ?? .auto
+        transcriber = WingTranscriber.resolve(choice, modelProvider: s.provider + " " + s.model, keepLocal: s.voiceKeptLocal,
+                                              hasKey: { KeychainStore.read(account: $0)?.isEmpty == false })
+        let secret = transcriber.accounts.lazy.compactMap { KeychainStore.read(account: $0) }.first { !$0.isEmpty } ?? ""
+        if choice != .auto && choice != transcriber {
+            s.wingMessage = "No \(choice.label) key saved. Using \(transcriber.label)."
         }
         guard let local = SFSpeechRecognizer(locale: Locale(identifier: "en-US")), local.supportsOnDeviceRecognition else {
             s.wingMessage = "English on-device speech recognition is unavailable."
@@ -105,6 +110,7 @@ final class LiltwingVoice {
         }
         recognizer = local
         key = secret
+        s.wingTranscriberLabel = transcriber.label
         s.wingCount = (s.defaults.array(forKey: "liltwingGroqRequests") as? [Double] ?? [])
             .filter { Date().timeIntervalSince1970 - $0 < 86400 }.count
         owner = ObjectIdentifier(client)
@@ -274,21 +280,33 @@ final class LiltwingVoice {
             return
         }
         guard let s = state else { return }
+        if transcriber == .device {
+            // The Mac already heard the whole clip: no key, nothing leaves the Mac.
+            switch turns.evaluate(local, now: now, cloud: true) {
+            case .command(let command):
+                s.wingMessage = "Listening for a follow-up"
+                dispatch(command, local: local, front: front!, state: s)
+            case .stop: s.stop()
+            default: clearConversation(); s.wingMessage = "Say “Hey Wing”"
+            }
+            return
+        }
         let storage = "liltwingGroqRequests"
-        var usage = WingUsage(s.defaults.array(forKey: storage) as? [Double] ?? [])
+        let limits = transcriber.limits
+        var usage = WingUsage(s.defaults.array(forKey: storage) as? [Double] ?? [], day: limits.day, minute: limits.minute)
         guard usage.reserve(at: Date().timeIntervalSince1970) else {
-            disable("Local Groq limit reached. Wait before restarting.")
+            disable("Hands-free limit reached for today. Wait before restarting.")
             return
         }
         s.defaults.set(usage.timestamps, forKey: storage)
         s.wingCount = usage.timestamps.count
         pending = true
-        state?.wingMessage = "Transcribing with Groq…"
+        state?.wingMessage = "Transcribing with \(transcriber.label)…"
         upload = Task { @MainActor [weak self] in
             guard let self, token == self.generation else { return }
             defer { if token == self.generation { self.pending = false; self.upload = nil } }
             do {
-                let text = try await LiltwingGroq.transcribe(pcm, key: self.key)
+                let text = try await LiltwingGroq.transcribe(pcm, key: self.key, via: self.transcriber)
                 guard token == self.generation, self.valid(), let s = self.state else { return }
                 guard let front, front == self.foreground, !self.working else {
                     self.clearConversation()
@@ -308,8 +326,8 @@ final class LiltwingVoice {
                 case LiltwingGroq.Failure.empty:
                     self.clearConversation()
                     self.state?.wingMessage = "No speech detected. Say the wake phrase again."
-                case LiltwingGroq.Failure.key: self.disable("Groq rejected the key. Check Voice settings.")
-                case LiltwingGroq.Failure.quota: self.disable("Groq quota reached. Wait before restarting.")
+                case LiltwingGroq.Failure.key: self.disable("\(self.transcriber.label) rejected the key. Check Settings > Keys.")
+                case LiltwingGroq.Failure.quota: self.disable("\(self.transcriber.label) quota reached. Wait, or pick another speech service.")
                 default: self.disable("Transcription unavailable. Request discarded.")
                 }
             }
@@ -335,7 +353,12 @@ extension LiltwingVoice {
     private func reply(_ text: String) {
         state?.wingMessage = String(text.prefix(110))
         state?.showAnswer(text)
-        if !LiltwingTurns.addressedElsewhere(text) && !WingContext.interrupt(text) { state?.session?.speaker?.speak(text) }
+        if !LiltwingTurns.addressedElsewhere(text) && !WingContext.interrupt(text), let speaker = state?.session?.speaker {
+            speaker.speak(text)
+            // Cloud voices give no "still speaking" signal: mute the wake check for
+            // about as long as the reply takes to say, so it cannot wake itself.
+            if !(speaker is SystemSpeech) { blockedUntil = max(blockedUntil, now + 1.0 + Double(text.count) / 14) }
+        }
     }
 
     private func endInterrupt() {

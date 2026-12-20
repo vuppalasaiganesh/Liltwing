@@ -330,11 +330,24 @@ final class AppState: ObservableObject {
     let microphones: AudioInputListing
     var pasteboard: PasteboardWriting = SystemPasteboard()
 
-    @Published var status: ConnectionStatus = .off
+    @Published var status: ConnectionStatus = .off {
+        didSet {
+            // "Start Hey Wing when Wing opens": once per launch, after the brain connects.
+            guard status == .connected, !wingAutoStarted, defaults.bool(forKey: "wingAutoStart") else { return }
+            wingAutoStarted = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, !self.wingActive, !self.live, !self.listening else { return }
+                self.wing.enable()
+            }
+        }
+    }
+    private var wingAutoStarted = false
     @Published var label: BuddyState = .idle
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
     @Published var wingCount = 0
+    /// The speech service hands-free is using now (Gemini, OpenAI, Groq or this Mac).
+    @Published var wingTranscriberLabel = ""
     let visionLab = WingVisionLab()
     @Published var wingActive = false
     @Published var wingMessage = "Off"
