@@ -545,3 +545,36 @@ def test_a_change_stamped_with_the_dispatch_time_still_counts_as_a_change():
     _screen_moves_after_each_action(brain)
     result = asyncio.run(brain.run("submit the form"))
     assert result.status == "done" and result.turns == 1 and len(provider.calls) == 1
+
+
+def test_a_screen_that_never_settles_cannot_stop_every_turn():
+    """Streaming text or a ticking timer in another window: every changed
+    frame reads as a stale plan, so the check cut each turn before its first
+    command and the run ended on max_turns having done nothing. After one cut
+    with nothing done, the next turn runs to the end."""
+    decider = FakeDecider({"risk": 0, "step_done": 0.9, "needs_replan": 0.9})
+    brain, provider, backend, _ = make(
+        ['click 10 10\ndone "ok"\n'] * 3, decider=decider, delay=0.2, dry_run=False, replan_check=True,
+        app_response_timeout_s=0.01,
+    )
+
+    async def busy():
+        seq = 2
+        while True:
+            await asyncio.sleep(0.1)
+            f = Frame(b"\xff\xd8" + bytes([seq % 256]), 1280, 831, brain.clock.now(), display=DISPLAY, changed=True)
+            f.meta.update(changed_rect=[(seq * 97) % 600, (seq * 53) % 300, 500, 400], windows=1)
+            brain.ring.push(f, seq=seq)
+            seq += 1
+
+    async def go():
+        noise = asyncio.create_task(busy())
+        try:
+            return await brain.run("t")
+        finally:
+            noise.cancel()
+
+    result = asyncio.run(go())
+    assert any(n == ["needs_replan"] for n in (c["questions"] for c in decider.calls))
+    assert "click 10 10" in [t.command for t in result.timings]
+    assert [e.kind for e in backend.posted].count("mouse_down") == 1

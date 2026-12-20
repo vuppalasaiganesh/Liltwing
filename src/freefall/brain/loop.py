@@ -520,6 +520,9 @@ class Brain:
         self._repeat_streak = 0
         self._refused_streak = 0  # turns in a row that ran nothing because every line was refused
         self.replans_skipped = 0  # stale-plan checks the element table answered without a frame upload
+        # A stale-plan check cut the last turn short and nothing was done
+        # since: the next turn runs to the end (see _turn).
+        self._replan_cut_short = False
         # Areas (changed_rect) that changed on their own during this task, not
         # right after an action: a video, a ticker, an animated ad.
         self._changing_areas: list[list[int]] = []
@@ -1488,6 +1491,7 @@ class Brain:
             # post time, seq and change count always describe that one line.
             self._last_dispatch_t = timing.dispatched_t
             self._last_dispatch_client_t = res.posted_client_t
+            self._replan_cut_short = False
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
                 self._seq_at_mutation = seq0
@@ -1852,7 +1856,15 @@ class Brain:
         replan_task = None
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
-            replan_task = asyncio.create_task(self._replan_watch(request_t))
+            if self._replan_cut_short:
+                # The last turn was cut short and nothing was done since. On a
+                # screen that never settles (streaming text, a ticking timer,
+                # another app in front in Background mode) every turn would be
+                # stopped before it acts: this one finishes its plan, and the
+                # check is back after the next action.
+                self._log("replan_skipped", why="the last turn was cut short with nothing done since")
+            else:
+                replan_task = asyncio.create_task(self._replan_watch(request_t))
         stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
         line_start: float | None = None
         stopped = False
@@ -2105,6 +2117,7 @@ class Brain:
             if answers and (answers[0].probability or 0) >= 0.6:
                 self.print(f"needs_replan p={answers[0].probability:.2f}: stopping this turn")
                 self.feedback.append("The screen changed unexpectedly; re-plan from the new screenshot.")
+                self._replan_cut_short = True
                 self.interrupt("needs_replan")
                 return
 
