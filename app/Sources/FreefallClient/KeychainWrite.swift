@@ -28,8 +28,18 @@ public enum KeychainStore {
         )
     }
 
+    /// Copies keys saved by Freefall (its Keychain service) into Wing's, for the
+    /// accounts Wing has none for. macOS asks once per key whether Wing may read
+    /// Freefall's entry. Returns the accounts copied; values are never shown.
+    public static func importKeys(from other: String, accounts: [String]) -> [String] {
+        accounts.filter { account in
+            guard !has(account: account), let value = read(account: account, service: other), !value.isEmpty else { return false }
+            return save(value, account: account)
+        }
+    }
+
     /// Only for handing the key to the brain process the app starts; never shown in the UI.
-    public static func read(account: String) -> String? {
+    public static func read(account: String, service: String = service) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account, kSecReturnData as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]
@@ -38,7 +48,8 @@ public enum KeychainStore {
         return String(data: d, encoding: .utf8)
     }
 
-    public static func has(account: String) -> Bool {
+    /// Whether an entry exists. Reads attributes only, so macOS never asks.
+    public static func has(account: String, service: String = service) -> Bool {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: account, kSecReturnAttributes as String: true]
         return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
@@ -62,7 +73,7 @@ public enum KeychainStore {
     }
 
     /// The keys for `accounts` that are saved, as env var name -> value.
-    public static func keys(for accounts: [String], read: (String) -> String? = KeychainStore.read) -> [String: String] {
+    public static func keys(for accounts: [String], read: (String) -> String? = { KeychainStore.read(account: $0) }) -> [String: String] {
         var out: [String: String] = [:]
         for a in accounts { if let v = read(a), !v.isEmpty { out[a] = v } }
         return out

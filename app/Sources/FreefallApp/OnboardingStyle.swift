@@ -104,7 +104,9 @@ extension View {
     @MainActor
     func obControl(_ label: String, hint: String, value: String? = nil) -> some View {
         if OBAccessibilityLog.recording { OBAccessibilityLog.entries.append(.init(label: label, hint: hint, control: true)) }
-        return accessibilityLabel(label).accessibilityHint(hint).accessibilityValue(value ?? "")
+        // The same hint shows as a tooltip on hover, so a first-time user can
+        // point at anything in setup and read what it does.
+        return accessibilityLabel(label).accessibilityHint(hint).accessibilityValue(value ?? "").help(hint)
     }
 
     /// Something VoiceOver reads that is not a control (a heading, a status).

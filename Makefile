@@ -24,6 +24,7 @@ help:
 	@echo "make check-linux type-check the Linux client for x86_64 Linux from any OS (rustup target)"
 	@echo "make ci          the merge gate: lint, schema, tests with coverage, Rust, Swift, security (what CI runs)"
 	@echo "make fmt         format Python (ruff) and Rust (cargo fmt), and apply safe lint fixes"
+	@echo "make install-app build Wing and put it in /Applications (one copy, so permissions stick)"
 	@echo "make clean       remove .venv and build output"
 
 app:
@@ -48,8 +49,15 @@ forget-signing:
 brain-only:
 	scripts/install.sh --brain
 
+# One copy in /Applications: macOS files privacy permissions (Screen Recording,
+# Accessibility) by app, and stray copies in build folders confuse that list.
+install-app: app
+	@pkill -x Wing 2>/dev/null; sleep 1; rm -rf /Applications/Wing.app
+	ditto app/build/Wing.app /Applications/Wing.app
+	@echo "Installed /Applications/Wing.app"
+
 open:
-	open app/build/Wing.app
+	@if [ -d /Applications/Wing.app ]; then open /Applications/Wing.app; else open app/build/Wing.app; fi
 
 $(PY):
 	scripts/install.sh --brain

@@ -146,14 +146,36 @@ public struct LiltwingClips {
 }
 
 public enum LiltwingAudio {
-    public static func wav(_ pcm: Data) -> Data {
+    /// 24 kHz mono 16-bit PCM to 16 kHz, the rate speech services work at:
+    /// a third less to upload with nothing lost for speech.
+    public static func downsample16k(_ pcm: Data) -> Data {
+        let n = pcm.count / 2
+        guard n >= 3 else { return pcm }
+        var input = [Int16](repeating: 0, count: n)
+        _ = input.withUnsafeMutableBytes { pcm.copyBytes(to: $0) }
+        let count = n * 2 / 3
+        var out = [Int16](repeating: 0, count: count)
+        for i in 0..<count {
+            // Output sample i sits at input position 1.5 i; blend the neighbors
+            // with a light smoothing so higher tones don't fold back.
+            let x = Double(i) * 1.5
+            let j = Int(x), f = x - Double(j)
+            let a = Double(input[j]), b = Double(input[min(j + 1, n - 1)])
+            let prev = Double(input[max(j - 1, 0)])
+            let v = 0.25 * prev + 0.75 * (a + (b - a) * f)
+            out[i] = Int16(max(-32768, min(32767, v.rounded())))
+        }
+        return out.withUnsafeBytes { Data($0) }
+    }
+
+    public static func wav(_ pcm: Data, rate: UInt32 = 24000) -> Data {
         var out = Data()
         func tag(_ s: String) { out.append(contentsOf: s.utf8) }
         func number<T: FixedWidthInteger>(_ n: T) {
             withUnsafeBytes(of: n.littleEndian) { out.append(contentsOf: $0) }
         }
         tag("RIFF"); number(UInt32(36 + pcm.count)); tag("WAVEfmt "); number(UInt32(16))
-        number(UInt16(1)); number(UInt16(1)); number(UInt32(24000)); number(UInt32(48000))
+        number(UInt16(1)); number(UInt16(1)); number(rate); number(rate * 2)
         number(UInt16(2)); number(UInt16(16)); tag("data"); number(UInt32(pcm.count)); out.append(pcm)
         return out
     }
@@ -217,6 +239,23 @@ public enum LiltwingUpload {
     static let hint = "Hey Wing."
     public static let geminiModel = "gemini-3.5-flash-lite"
 
+    /// A tiny request to the speech service's host, sent when Wing hears its
+    /// name, so the secure connection is open before the command arrives.
+    /// It carries no audio and no key.
+    public static func warmUp(_ provider: WingTranscriber) -> URLRequest? {
+        let host: String
+        switch provider {
+        case .gemini: host = "https://generativelanguage.googleapis.com/"
+        case .openai: host = "https://api.openai.com/"
+        case .groq: host = "https://api.groq.com/"
+        case .auto, .device: return nil
+        }
+        var r = URLRequest(url: URL(string: host)!)
+        r.httpMethod = "HEAD"
+        r.timeoutInterval = 5
+        return r
+    }
+
     public static func request(_ pcm: Data, key: String, via provider: WingTranscriber = .groq) -> URLRequest {
         switch provider {
         case .gemini: return gemini(pcm, key: key)
@@ -237,7 +276,7 @@ public enum LiltwingUpload {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
-        body.append(LiltwingAudio.wav(pcm))
+        body.append(LiltwingAudio.wav(LiltwingAudio.downsample16k(pcm), rate: 16000))
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         r.httpBody = body
         return r
@@ -252,7 +291,7 @@ public enum LiltwingUpload {
         let instruction = "Transcribe this English speech exactly as spoken. The assistant's name is Wing (\(hint)). Reply with the words only, no quotes or notes. If there is no speech, reply with nothing."
         let payload: [String: Any] = [
             "contents": [["role": "user", "parts": [
-                ["inline_data": ["mime_type": "audio/wav", "data": LiltwingAudio.wav(pcm).base64EncodedString()]],
+                ["inline_data": ["mime_type": "audio/wav", "data": LiltwingAudio.wav(LiltwingAudio.downsample16k(pcm), rate: 16000).base64EncodedString()]],
                 ["text": instruction],
             ]]],
             "generationConfig": ["temperature": 0, "maxOutputTokens": 200],

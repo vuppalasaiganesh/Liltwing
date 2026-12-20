@@ -6,10 +6,12 @@ A hands-free Mac assistant built on [Freefall](https://github.com/walidboulanoua
 
 ## Quick start
 
-1. Open Wing and pick a model: Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, a local Ollama model or your ChatGPT plan. Paste its key in Settings > Keys.
-2. Allow Accessibility, Screen Recording, Microphone and Speech Recognition when asked.
+1. Open Wing and pick a model: Gemini, OpenAI, Anthropic, OpenRouter, DeepSeek, a local Ollama model or your ChatGPT plan. Paste its key in Settings > Keys, or click **Use your Freefall keys** if Freefall is set up on this Mac.
+2. Allow Accessibility, Screen Recording, Microphone and Speech Recognition when asked. If Wing isn't in a list in System Settings, click **Show Wing in Finder** in Wing's setup, then add it with the list's **+** button. Building from source? `make install-app` puts Wing in /Applications, so macOS keeps one copy and the permissions stick.
 3. Click **Start** next to "Hey Wing" in the menu, or turn on Settings > Voice > "Start Hey Wing when Wing opens".
 4. Say "Hey Wing, open Safari". Wing starts in Dry-run, which plans every step and clicks nothing. Switch the mode when you trust it.
+
+Wing shows the model the last **2 screens** each step (Freefall shows 1), so it can see what just changed. It always clicks on the newest screen. Change this in Settings > General > Screens per step (1 to 4) and Screen detail.
 
 Hands-free speech uses the key you already have. **Automatic** picks Gemini, OpenAI or Groq to match your model, then any saved key, then the Mac's own recognizer, which needs no key at all. Pick one yourself in Settings > Voice > Speech service.
 

@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 import FreefallClient
 import FreefallCore
+import ScreenCaptureKit
 import Security
 
 /// One executed line and its six clocks (ms), for the popover and History.
@@ -333,7 +334,7 @@ final class AppState: ObservableObject {
     @Published var status: ConnectionStatus = .off {
         didSet {
             // "Start Hey Wing when Wing opens": once per launch, after the brain connects.
-            guard status == .connected, !wingAutoStarted, defaults.bool(forKey: "wingAutoStart") else { return }
+            guard status == .connected, !wingAutoStarted, wingAutoStart else { return }
             wingAutoStarted = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, !self.wingActive, !self.live, !self.listening else { return }
@@ -346,6 +347,13 @@ final class AppState: ObservableObject {
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
     @Published var wingCount = 0
+    /// Settings > Voice > Hey Wing: the speech service, and whether to start on launch.
+    @Published var wingSpeech: WingTranscriber = .auto {
+        didSet { defaults.set(wingSpeech.rawValue, forKey: "wingTranscriber") }
+    }
+    @Published var wingAutoStart = false {
+        didSet { defaults.set(wingAutoStart, forKey: "wingAutoStart") }
+    }
     /// The speech service hands-free is using now (Gemini, OpenAI, Groq or this Mac).
     @Published var wingTranscriberLabel = ""
     let visionLab = WingVisionLab()
@@ -517,6 +525,8 @@ final class AppState: ObservableObject {
         followCursor = d.object(forKey: "followCursor") as? Bool ?? true
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
+        wingSpeech = WingTranscriber(rawValue: d.string(forKey: "wingTranscriber") ?? "") ?? .auto
+        wingAutoStart = d.bool(forKey: "wingAutoStart")
         drawingOn = d.object(forKey: "drawingOn") as? Bool ?? true
         drawingsVisible = d.object(forKey: "drawingsVisible") as? Bool ?? true
         cursorSpeed = Theme.Buddy.Speed(rawValue: d.string(forKey: "cursorSpeed") ?? "") ?? .normal
@@ -1635,7 +1645,12 @@ final class PermissionsModel: ObservableObject {
                 return
             }
         case "Privacy_ScreenCapture":
-            if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+            if !CGPreflightScreenCaptureAccess() {
+                _ = CGRequestScreenCaptureAccess()
+                // On macOS 15 and later the list under Screen & System Audio Recording
+                // fills from a real ScreenCaptureKit request, not from the call above.
+                Task.detached { _ = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+            }
         case "Privacy_Accessibility":
             if !AXIsProcessTrusted() {
                 _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -1644,4 +1659,12 @@ final class PermissionsModel: ObservableObject {
         }
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
     }
+
+    /// When Wing is still missing from a privacy list, it can be added with the
+    /// list's + button: this shows the running copy in Finder so it is easy to pick.
+    static func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
+    static let missingHint = "Not in the list? Click + under the list, then pick Wing."
 }

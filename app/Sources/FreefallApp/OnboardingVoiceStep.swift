@@ -28,6 +28,8 @@ extension OnboardingView {
 
             speechModelList
 
+            heyWingCard
+
             OBSwitch(title: "Also speak replies", detail: "Off by default. Answers are always written on screen; this reads them out loud too.",
                      isOn: $state.voiceOn, hint: "Turns spoken replies on or off. Answers stay written on screen either way.")
             if state.voiceOn {
@@ -47,6 +49,32 @@ extension OnboardingView {
             }
         }
         .onAppear { if !isStatic { speech.refresh() } }
+    }
+
+    // MARK: Hey Wing
+
+    /// Hands-free, in setup so a first-time user finds it: on or off, which
+    /// service hears the request, and a key box when that service needs one.
+    @ViewBuilder var heyWingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            OBSwitch(title: "Say “Hey Wing” instead of holding keys",
+                     detail: "Off by default. Nothing leaves the Mac until it hears “Hey Wing”.",
+                     isOn: $state.wingAutoStart,
+                     hint: "Starts listening for Hey Wing whenever Wing opens. Turn it off any time in Settings > Voice.")
+            if state.wingAutoStart {
+                Text("Speech service").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
+                OBSegments(label: "Speech service",
+                           options: WingTranscriber.allCases.map { ($0, $0 == .device ? "This Mac" : $0.label) },
+                           selection: $state.wingSpeech)
+                    .help(state.wingSpeech.explanation)
+                Text(state.wingSpeech.explanation).font(.callout).foregroundStyle(OB.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !isStatic { WingSpeechKeyField(service: state.wingSpeech) }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(OB.line, lineWidth: 1))
     }
 
     var voiceNote: String {
