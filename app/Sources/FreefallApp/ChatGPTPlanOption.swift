@@ -338,7 +338,7 @@ struct ChatGPTSignInControls: View {
             if state.chatgptSignIn.canSignIn {
                 Button("Sign in with ChatGPT") { state.signInToChatGPT() }
                     .buttonStyle(SecondaryButton())
-                    .help("Runs codex login for you, then switches Lit to your ChatGPT plan. Codex opens its sign-in page and keeps its own sign-in; Lit never sees it.")
+                    .help("Runs codex login for you, then switches Wing to your ChatGPT plan. Codex opens its sign-in page and keeps its own sign-in; Wing never sees it.")
             }
         }
     }

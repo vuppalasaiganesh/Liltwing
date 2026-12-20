@@ -30,7 +30,7 @@ import FreefallClient
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window.title = "Lit • Local control tests"
+        window.title = "Wing • Local control tests"
         window.isReleasedWhenClosed = false
         window.center()
         DispatchQueue.global().asyncAfter(deadline:.now()+300) { exit(2) }
@@ -84,7 +84,7 @@ import FreefallClient
             let p = CGPoint(x:button.frame.midX,y:button.frame.midY)
             guard let hit = view.hitTest(p) as? NSButton else { check(false,name); continue }
             let candidate = WingHit.match([WingHit("AXButton",names:[hit.title],enabled:hit.isEnabled,
-                                                    pressable:true),WingHit("AXWindow")],app:"dev.lit.trial")
+                                                    pressable:true),WingHit("AXWindow")],app:"dev.wing.trial")
             let before = nativeHits
             if candidate?.repeatRequired == false { _ = hit.accessibilityPerformPress() }
             try await Task.sleep(for:.milliseconds(200))

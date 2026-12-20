@@ -2,13 +2,13 @@
 # Temporary native client bundle only. Never launch or install.
 set -eu
 cd "$(dirname "$0")/../app"
-out="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")/Lit.app"
+out="$(mktemp -d "$PWD/.build/verify.XXXXXXXX")/Wing.app"
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
-cp .build/debug/FreefallApp "$out/Contents/MacOS/Lit"
+cp .build/debug/FreefallApp "$out/Contents/MacOS/Wing"
 cp Resources/Freefall-Info.plist "$out/Contents/Info.plist"
 cp Resources/AppIcon.icns "$out/Contents/Resources/"
 plutil -lint "$out/Contents/Info.plist"
-test "$(plutil -extract CFBundleIdentifier raw "$out/Contents/Info.plist")" = dev.lit.mac
+test "$(plutil -extract CFBundleIdentifier raw "$out/Contents/Info.plist")" = dev.wing.mac
 test -x "$out/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$out/Contents/Info.plist")"
 scripts/landmarks.sh "$out/Contents"
 codesign --force --options runtime --entitlements Resources/Freefall.entitlements --sign - "$out"

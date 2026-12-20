@@ -49,7 +49,7 @@ struct PopoverView: View {
                     if state.wingActive {
                         Button("Stop") { state.stop() }.keyboardShortcut(.cancelAction)
                     } else { Button("Voice") { openSettings() } }
-                }.padding(10).background(P.hairline, in: RoundedRectangle(cornerRadius: 12))
+                }.padding(10).background(P.hairline, in: RoundedRectangle(cornerRadius: 8))
                  .padding(.horizontal, 14).padding(.bottom, 10)
             }
             askField.padding(.horizontal, 14)
@@ -161,7 +161,7 @@ struct PopoverView: View {
     var header: some View {
         HStack(spacing: 8) {
             DropMark(size: 16)
-            Text("Lit").font(T.headline).foregroundStyle(P.ink)
+            Text("Wing").font(T.headline).foregroundStyle(P.ink)
             Spacer()
             HStack(spacing: 5) {
                 Circle().fill(statusText.1).frame(width: 6, height: 6)
@@ -190,7 +190,7 @@ struct PopoverView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
             .help("Talk: hold \(state.companion.talk.display)")
-            TextField("Ask Lit", text: $state.draft)
+            TextField("Ask Wing", text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(T.body)
                 .foregroundStyle(P.ink)

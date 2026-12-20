@@ -4,7 +4,7 @@ import ScreenCaptureKit
 import CoreText
 
 /// A visual candidate exists only inside one foreground window. ScreenCaptureKit
-/// excludes other apps and Lit's outline. The window stack is checked separately.
+/// excludes other apps and Wing's outline. The window stack is checked separately.
 public struct WingVisualTarget {
     public private(set) var id = UUID()
     public let visual: WingVisual

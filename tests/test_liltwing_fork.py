@@ -18,8 +18,8 @@ def test_no_push_to_release_or_write_permissions():
 
 def test_independent_identity():
     info = plistlib.loads((ROOT / "app/Resources/Freefall-Info.plist").read_bytes())
-    assert info["CFBundleIdentifier"] == "dev.lit.mac"
-    assert info["CFBundleDisplayName"] == "Lit"
+    assert info["CFBundleIdentifier"] == "dev.wing.mac"
+    assert info["CFBundleDisplayName"] == "Wing"
     assert info["NSSpeechRecognitionUsageDescription"]
     assert info["NSMicrophoneUsageDescription"]
 

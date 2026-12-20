@@ -9,21 +9,21 @@ enum OB {
     struct Pair: Equatable { let light: UInt32, dark: UInt32 }
 
     // Text and surfaces
-    static let inkHex = Pair(light: 0x17142A, dark: 0xF4F1FF)
-    static let ink2Hex = Pair(light: 0x524D6B, dark: 0xBAB3D4)
-    static let surfaceHex = Pair(light: 0xFCFBFF, dark: 0x15121F)
-    static let cardHex = Pair(light: 0xF2EFFC, dark: 0x221E33)
-    static let cardOnHex = Pair(light: 0xEAE3FF, dark: 0x2E2550)
+    static let inkHex = Pair(light: 0x111111, dark: 0xF2EFE8)
+    static let ink2Hex = Pair(light: 0x55504A, dark: 0xB5B0A6)
+    static let surfaceHex = Pair(light: 0xF5F2EB, dark: 0x111111)
+    static let cardHex = Pair(light: 0xECE7DD, dark: 0x1C1C1C)
+    static let cardOnHex = Pair(light: 0xE4DED2, dark: 0x2A2A2A)
     /// Buttons and the selected border. White text on it passes AA in both modes.
-    static let actionHex = Pair(light: 0x5B36D6, dark: 0x7050EC)
+    static let actionHex = Pair(light: 0x111111, dark: 0x6A6A6A)
     static let actionTextHex = Pair(light: 0xFFFFFF, dark: 0xFFFFFF)
     /// Accent text (links, "Selected"): on surface and card.
-    static let accentTextHex = Pair(light: 0x5530CC, dark: 0xC2B0FF)
+    static let accentTextHex = Pair(light: 0xC4161D, dark: 0xFF5A5F)
     /// Granted.
-    static let okHex = Pair(light: 0x0F7A55, dark: 0x5EE0A8)
-    static let lineHex = Pair(light: 0xD9D3EE, dark: 0x3A3452)
+    static let okHex = Pair(light: 0x2C6B45, dark: 0x6FCF8E)
+    static let lineHex = Pair(light: 0xD6CFC2, dark: 0x333333)
     /// Hero text on the sky band.
-    static let heroInkHex = Pair(light: 0x15171C, dark: 0xFFFFFF)
+    static let heroInkHex = Pair(light: 0x111111, dark: 0xF2EFE8)
 
     static func color(_ p: Pair) -> Color {
         Color(nsColor: NSColor(name: nil) { app in
@@ -57,8 +57,8 @@ enum OB {
 
     /// The sky band: day in light mode, dusk in dark mode. Hero text sits on
     /// its lightest (light) or darkest (dark) stop; both are checked.
-    static let skyLight: [UInt32] = [0xC9B8FF, 0xDCD2FF, 0xF1E6FF, 0xFFE4C8]
-    static let skyDark: [UInt32] = [0x0D0A1A, 0x1C1440, 0x33206B, 0x4A2A7A]
+    static let skyLight: [UInt32] = [0xF5F2EB, 0xF3EFE7, 0xF0EBE2, 0xECE7DD]
+    static let skyDark: [UInt32] = [0x111111, 0x111111, 0x161616, 0x1C1C1C]
 
     static func sky(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(colors: (scheme == .dark ? skyDark : skyLight).map { Color(nsColor: NSColor(hex: $0)) },
@@ -196,9 +196,9 @@ struct OBChoiceCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(selected ? OB.cardOn : OB.card))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? OB.action : OB.line, lineWidth: selected ? 2.5 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? OB.cardOn : OB.card))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? OB.action : OB.line, lineWidth: selected ? 2.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
             .opacity(enabled ? 1 : 0.6)
         }
         .buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct OBKeycap: View {
     let text: String
     var small = false
     var body: some View {
-        Text(text).font(.system(small ? .callout : .title3, design: .rounded, weight: .semibold)).foregroundStyle(OB.ink)
+        Text(text).font(.system(small ? .callout : .title3, weight: .semibold)).foregroundStyle(OB.ink)
             .padding(.horizontal, small ? 7 : 12).frame(minWidth: small ? 32 : 44, minHeight: small ? 26 : 40)
             .background(RoundedRectangle(cornerRadius: 9).fill(OB.surface))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(OB.line, lineWidth: 1))

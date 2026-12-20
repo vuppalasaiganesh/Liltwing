@@ -19,9 +19,9 @@ public struct LiltwingTurns {
     // Recognizers spell the invented name many ways ("Lil Twing", "Little Wing",
     // "Lilt Wings"), so the name is matched by spelling distance, not a fixed list.
     private static let wakeTargets = ["liltwing", "littlewing", "freefall"]
-    // "Lit" is too short for spelling distance ("it", "hit" and "list" are one
+    // "Wing" is too short for spelling distance ("wink", "ring" and "win" are one
     // edit away), so only these spellings of it count, right after "hey".
-    private static let shortNames: Set<String> = ["lit", "litt", "lyt", "lith"]
+    private static let shortNames: Set<String> = ["wing", "wings", "whing"]
     private static let greetings: Set<String> = ["hey", "hi", "hay"]
     private static let fillers: Set<String> = ["okay", "ok", "oh", "um", "uh", "so"]
 
@@ -43,7 +43,7 @@ public struct LiltwingTurns {
             }
         }
         if let best { return start + best.count }
-        // The long names win first, so "Hey Lit Wing" is still one wake phrase.
+        // The long names win first, so "Hey Lil Wing" is still one wake phrase.
         return start < tokens.count && shortNames.contains(tokens[start]) ? start + 1 : nil
     }
 
@@ -171,7 +171,7 @@ public enum LiltwingUpload {
         // The prompt teaches Whisper the invented wake name's spelling. It holds
         // no command, so an echoed prompt can only ever be a bare wake phrase.
         for (name, value) in [("model", "whisper-large-v3"), ("language", "en"), ("temperature", "0"),
-                              ("prompt", "Hey Lit.")] {
+                              ("prompt", "Hey Wing.")] {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))

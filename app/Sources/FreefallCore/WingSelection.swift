@@ -157,7 +157,7 @@ public struct WingHit {
             ["AXGroup","AXWebArea","AXScrollArea","AXSplitGroup","AXWindow"].contains($0.role) }
     }
     public static func permitsApp(_ app: String) -> Bool {
-        !app.isEmpty && !["dev.lit.mac","com.apple.systempreferences","com.apple.SecurityAgent",
+        !app.isEmpty && !["dev.wing.mac","com.apple.systempreferences","com.apple.SecurityAgent",
                           "com.apple.Passwords","com.apple.keychainaccess","com.apple.loginwindow"].contains(app)
     }
     public static func match(_ path: [Self], app: String) -> Match? {

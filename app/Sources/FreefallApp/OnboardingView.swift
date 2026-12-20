@@ -31,7 +31,7 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var scheme
     @Environment(\.onboardingStatic) var isStatic
-    @ScaledMetric(relativeTo: .largeTitle) var titleSize: CGFloat = 28
+    @ScaledMetric(relativeTo: .largeTitle) var titleSize: CGFloat = 22
     @ScaledMetric(relativeTo: .title3) var subtitleSize: CGFloat = 15
     /// Screenshots only: Accessibility, Screen Recording, Microphone as shown.
     var previewGrants: [Bool]?
@@ -199,7 +199,7 @@ struct OnboardingView: View {
     /// filled; finished ones carry a check (never colour alone).
     var topBar: some View {
         HStack(spacing: 12) {
-            Text("Lit").font(.system(.title3, weight: .bold)).foregroundStyle(OB.ink)
+            (Text("WING").font(.system(.title3, design: .monospaced, weight: .semibold)).tracking(2) + Text(" ●").font(.system(.caption)).foregroundColor(Color(nsColor: NSColor(hex: 0xD71921)))).foregroundStyle(OB.ink).accessibilityLabel("Wing")
                 .accessibilityHidden(true)
             Spacer()
             HStack(spacing: 2) {
@@ -238,7 +238,7 @@ struct OnboardingView: View {
     var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(copy.title)
-                .font(.system(size: titleSize, weight: .bold)).tracking(-0.5)
+                .font(.system(size: titleSize, weight: .medium, design: .monospaced)).tracking(0.5)
                 .foregroundStyle(OB.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .obLabel(copy.title)
@@ -300,8 +300,8 @@ struct OnboardingView: View {
         case .share: return Copy(title: "What is sent, and to whom", subtitle: "Nothing leaves your Mac until you agree.")
         case .permissions:
             return grantedCount == 3
-                ? Copy(title: "All allowed", subtitle: "Lit can see, hear and act. Nothing more to do here.")
-                : Copy(title: "Let Lit see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
+                ? Copy(title: "All allowed", subtitle: "Wing can see, hear and act. Nothing more to do here.")
+                : Copy(title: "Let Wing see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
         case .voice: return Copy(title: "Talk to it", subtitle: "Pick a speech model to keep your voice on this Mac. Answers appear written on screen.")
         case .practice: return Copy(title: "Try it safely", subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
         }
@@ -329,7 +329,7 @@ struct OnboardingView: View {
                 .obLabel(state.disclosureText)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
+                .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
                 .overlay(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2).fill(OB.action).frame(width: 4).padding(.vertical, 14)
                         .accessibilityHidden(true)
@@ -423,8 +423,8 @@ struct OnboardingView: View {
             OBStatusTag(on: true, onText: "Allowed")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(OB.card))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(OB.ok, lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(OB.ok, lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
         .obLabel("\(p.name): allowed")
     }
@@ -461,16 +461,16 @@ struct OnboardingView: View {
             .buttonStyle(current ? AnyButtonStyle(OBPrimaryButton()) : AnyButtonStyle(OBSecondaryButton()))
             .disabled(isMic && mic.requesting)
             .obControl(button == "Allow" ? "Allow \(p.name)" : "Open System Settings for \(p.name)",
-                       hint: button == "Allow" ? "macOS asks you once" : "Opens Privacy & Security > \(p.name). Turn on Lit there.")
+                       hint: button == "Allow" ? "macOS asks you once" : "Opens Privacy & Security > \(p.name). Turn on Wing there.")
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(current ? OB.cardOn : OB.card))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(current ? OB.action : OB.line, lineWidth: current ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 8).fill(current ? OB.cardOn : OB.card))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(current ? OB.action : OB.line, lineWidth: current ? 2 : 1))
     }
 
     var micNote: String? {
         switch mic.status {
-        case .denied: return "Turn on Lit in Privacy & Security > Microphone."
+        case .denied: return "Turn on Wing in Privacy & Security > Microphone."
         case .restricted: return "Your Mac restricts microphone access."
         default: return nil
         }
@@ -487,7 +487,7 @@ struct OnboardingView: View {
                 .buttonStyle(OBSecondaryButton())
                 .disabled(guide.running)
                 .obControl(guide == .idle ? "Show me" : "Run again",
-                           hint: "Lit searches a practice directory in the picture above. Nothing on your Mac is touched.")
+                           hint: "Wing searches a practice directory in the picture above. Nothing on your Mac is touched.")
                 Text(guide.caption).font(.system(.body, weight: .medium)).foregroundStyle(OB.ink2)
                     .obLabel("Practice: \(guide.caption)")
             }
@@ -498,7 +498,7 @@ struct OnboardingView: View {
                 .buttonStyle(OBTextButton(accent: true))
                 .disabled(!flow.maySend(facts) || state.demo == .running)
                 .obControl(hasKey ? "Try a dry run on your own screen" : "Try \(AppState.instantDemoText) on your screen",
-                           hint: "Dry run: Lit looks and plans on your real screen, and clicks nothing. Uses the model you picked.")
+                           hint: "Dry run: Wing looks and plans on your real screen, and clicks nothing. Uses the model you picked.")
                 if let line = demoLine { Text(line).font(.callout).foregroundStyle(OB.ink2).lineLimit(2) }
             }
             HStack(spacing: 12) {
@@ -517,17 +517,17 @@ struct OnboardingView: View {
                             : "Asking first is off. Turn it on in Settings > Safety.")
             }
             VStack(spacing: 10) {
-                OBSwitch(title: "Open Lit at login", detail: launchNote,
+                OBSwitch(title: "Open Wing at login", detail: launchNote,
                          isOn: Binding(get: { launchAtLogin }, set: { on in
                              state.loginItem.set(on)
                              launchAtLogin = state.loginItem.isOn
                              launchNote = state.loginItem.note
-                         }), hint: "Starts Lit when you log in")
+                         }), hint: "Starts Wing when you log in")
                 OBSwitch(title: "Remember my recent tasks", detail: "Kept on this Mac. A short summary goes with each request.",
                          isOn: $state.companion.memoryEnabled, hint: "Memory of your recent tasks and stated preferences")
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
+            .background(RoundedRectangle(cornerRadius: 8).fill(OB.card))
             openLine
         }
     }
@@ -547,11 +547,11 @@ struct OnboardingView: View {
     /// Only a shortcut that works on this Mac is offered; a clash is said plainly.
     var openLine: some View {
         let open = state.workingOpenShortcut
-        let fallback = "Open Lit any time from its menu-bar icon, or open the app again from Finder."
+        let fallback = "Open Wing any time from its menu-bar icon, or open the app again from Finder."
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 if let open { OBKeycap(text: open.display) }
-                Text(open == nil ? fallback : "opens Lit from any app, even when its menu-bar icon is hidden.")
+                Text(open == nil ? fallback : "opens Wing from any app, even when its menu-bar icon is hidden.")
                     .font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -562,7 +562,7 @@ struct OnboardingView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .obLabel((open.map { "Press \($0.words) to open Lit from any app, even when its menu-bar icon is hidden." }
+        .obLabel((open.map { "Press \($0.words) to open Wing from any app, even when its menu-bar icon is hidden." }
                   ?? fallback) + (state.openShortcutNote.map { " " + $0 } ?? ""))
     }
 

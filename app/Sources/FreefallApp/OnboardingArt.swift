@@ -10,7 +10,7 @@ private let paper = Color(nsColor: NSColor(hex: 0xFFFFFF))
 private let paperInk = Color(nsColor: NSColor(hex: 0x15171C))
 private let paperInk2 = Color(nsColor: NSColor(hex: 0x50555F))
 private let paperLine = Color(nsColor: NSColor(hex: 0xD5D8DE))
-private let orange = Color(nsColor: NSColor(hex: 0x5B36D6))
+private let orange = Color(nsColor: NSColor(hex: 0xD71921))
 
 /// White chip on the sky, with an optional selected ring and check.
 private struct SkyChip: View {
@@ -116,7 +116,7 @@ struct PermissionsArt: View {
         VStack(spacing: 8) {
             Image(systemName: icon).font(.system(size: 30, weight: .semibold)).foregroundStyle(paperInk)
                 .frame(width: 78, height: 78)
-                .background(RoundedRectangle(cornerRadius: 20).fill(paper))
+                .background(RoundedRectangle(cornerRadius: 10).fill(paper))
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle.dashed")
                         .font(.system(size: 20, weight: .bold))
@@ -199,7 +199,7 @@ struct PracticeStage: View {
             }
             .padding(.horizontal, 16).padding(.top, 14)
             .frame(width: Self.card.width, height: Self.card.height, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(paper))
+            .background(RoundedRectangle(cornerRadius: 8).fill(paper))
             .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
             .offset(x: Self.card.minX, y: Self.card.minY)
 
