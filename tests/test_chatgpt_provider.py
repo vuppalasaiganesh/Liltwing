@@ -8,7 +8,6 @@ real child process speaking the app-server protocol over stdio).
 import asyncio
 import json
 import os
-import stat
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -22,6 +21,7 @@ from websockets.asyncio.server import unix_serve
 
 from freefall.cli import _key_vendor, chatgpt_plan_check
 from freefall.config import Config
+from script_exe import python_exe
 from freefall.providers import chatgpt, get_provider
 from freefall.providers.base import Message, ProviderError
 from freefall.server import Hub
@@ -56,13 +56,12 @@ def codex(tmp_path, monkeypatch):
     exe.parent.mkdir()
     settings = tmp_path / "stub-settings.json"
     log = tmp_path / "codex.jsonl"
-    exe.write_text(
-        f"#!{sys.executable}\nimport json, os, runpy\n"
+    python_exe(
+        exe,
+        "import json, os, runpy\n"
         f"os.environ.update(json.load(open({str(settings)!r}, encoding='utf-8')))\n"
         f"runpy.run_path({str(STUB)!r}, run_name='__main__')\n",
-        encoding="utf-8",
     )
-    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
 
     def mode(value):
         settings.write_text(json.dumps({"CODEX_STUB_LOG": str(log), "CODEX_STUB_MODE": value}), encoding="utf-8")

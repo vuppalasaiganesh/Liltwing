@@ -1,4 +1,5 @@
 """Opt-in ChatGPT plan integration check, with generated pixels only."""
+
 import asyncio
 import io
 import tempfile

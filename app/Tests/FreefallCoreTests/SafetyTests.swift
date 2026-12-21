@@ -197,6 +197,31 @@ import Testing
         #expect(!h.isStale(seq: 1, now: 6.0, point: (302, 306)))
     }
 
+    @Test func onAStillScreenTheModelsHeartbeatFrameIsComparedByTheFrameBeforeIt() {
+        // A still screen: the stream reports it idle and the frames the model
+        // gets are heartbeats with no grid of their own. A text cursor that
+        // blinks after that is still not something else under the click.
+        let text = [[100, 300, 200, 14]]
+        var h = FrameHistory(staleMs: 1500)
+        h.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(text), width: 1280, height: 800)
+        h.record(seq: 2, ts: 1.0, changedRect: [])  // heartbeat: the frame the model saw
+        h.record(seq: 3, ts: 1.5, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]],
+                 grid: Self.grid(text + [[332, 298, 2, 18]]), width: 1280, height: 800)
+        #expect(!h.isStale(seq: 2, now: 6.0, point: (302, 306)))
+        // Something else there still counts.
+        h.record(seq: 4, ts: 2.0, changedRect: [200, 250, 400, 200], changedTiles: [[200, 240, 400, 240]],
+                 grid: Self.grid([[200, 250, 400, 200]], value: 120), width: 1280, height: 800)
+        #expect(h.isStale(seq: 2, now: 6.0, point: (250, 306)))
+        // A heartbeat after a change with no grid: what the model saw is unknown.
+        var q = FrameHistory(staleMs: 1500)
+        q.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(text), width: 1280, height: 800)
+        q.record(seq: 2, ts: 0.5, changedRect: [330, 295, 5, 21])
+        q.record(seq: 3, ts: 1.0, changedRect: [])
+        q.record(seq: 4, ts: 1.5, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]],
+                 grid: Self.grid(text), width: 1280, height: 800)
+        #expect(q.isStale(seq: 3, now: 6.0, point: (302, 306)))
+    }
+
     @Test func somethingElseAtTheClickStillMakesItStale() {
         let before = Self.grid([[100, 300, 200, 14]])
         var h = FrameHistory(staleMs: 1500)

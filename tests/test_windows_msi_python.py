@@ -19,8 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT / "clients/windows/packaging/build-msi.ps1").read_text(encoding="utf-8")
 LAUNCHER = (ROOT / "clients/windows/packaging/freefall-brain.cmd").read_text(encoding="utf-8")
 WORKFLOWS = {
-    name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8") for name in ("ci.yml", "release.yml")
+    name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+    for name in ("ci.yml", "release.yml")
+    if (ROOT / ".github/workflows" / name).exists()
 }
+NEEDS_WORKFLOWS = pytest.mark.skipif(
+    len(WORKFLOWS) < 2, reason="this fork ships no upstream ci.yml and release.yml (Liltwing removed them)"
+)
 
 
 def default(param: str) -> str:
@@ -107,6 +112,7 @@ def test_the_brain_starts_isolated():
     assert '"%~dp0brain\\python\\python.exe" -I -B -m freefall.cli serve %*' in LAUNCHER
 
 
+@NEEDS_WORKFLOWS
 def test_ci_and_release_build_the_msi_with_a_host_python_of_the_same_minor():
     minor = ".".join(default("PythonVersion").split(".")[:2])
     for name, text in WORKFLOWS.items():

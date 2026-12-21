@@ -1,4 +1,5 @@
 """Release boundaries for the research fork. No credentials or installed applications."""
+
 import plistlib
 from pathlib import Path
 

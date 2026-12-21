@@ -49,8 +49,8 @@ extension WingTranscriber {
 struct WingSpeechKeyField: View {
     let service: WingTranscriber
     var onSaved: () -> Void = {}
-    @State private var value = ""
-    @State private var saved = false
+    @ViewState private var value = ""
+    @ViewState private var saved = false
 
     var account: String? { service.accounts.first }
 

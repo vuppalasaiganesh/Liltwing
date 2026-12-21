@@ -83,6 +83,8 @@ BLIP_MAX_WAIT_S = 5.0
 # A rate limit (429) says when it frees up. A free plan's per-minute limit
 # holds about one planner turn (Groq: 6,000 to 8,000 input tokens a minute,
 # Retry-After 40 to 60 s), so a 5 s wait always failed again: wait it out.
+# A longer one (a daily token limit: "try again in 34m53s") is not waited
+# for at all: a retry after a minute only fails again.
 RATE_LIMIT_MAX_WAIT_S = 60.0
 _HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
 
@@ -126,16 +128,26 @@ def _network(e: BaseException) -> bool:
 def blip_delay(exc: BaseException) -> float | None:
     """Seconds to wait before planning the turn once more, or None when the
     failure is not a blip. Retry-After is honoured up to BLIP_MAX_WAIT_S, or
-    RATE_LIMIT_MAX_WAIT_S for a rate limit."""
+    RATE_LIMIT_MAX_WAIT_S for a rate limit. A rate limit that frees up later
+    than that is not a blip (a retry would fail again): next_step says when."""
     for e in _chain(exc):
         status = _status(e)
         if status in BLIP_STATUS:
             wait = getattr(e, "retry_after", None)
+            if status == 429 and wait is not None and wait > RATE_LIMIT_MAX_WAIT_S:
+                return None
             cap = RATE_LIMIT_MAX_WAIT_S if status == 429 else BLIP_MAX_WAIT_S
             return min(cap, wait) if wait is not None else BLIP_WAIT_S
         if _network(e):
             return BLIP_WAIT_S
     return None
+
+
+def _minutes(seconds: float) -> str:
+    m = max(1, math.ceil(seconds / 60))
+    if m < 90:
+        return f"{m} min"
+    return f"{round(m / 60)} h"
 
 
 def next_step(exc: BaseException) -> str | None:
@@ -145,6 +157,12 @@ def next_step(exc: BaseException) -> str | None:
         if status in (401, 403):
             return "Re-enter the key in Settings > Models (or check the key variable for the command line)."
         if status == 429:
+            wait = getattr(e, "retry_after", None)
+            if wait is not None and wait > RATE_LIMIT_MAX_WAIT_S:
+                return (
+                    f"The model's rate limit frees up in about {_minutes(wait)}, likely a daily limit: "
+                    "pick another model, or try again then."
+                )
             return "Wait a minute or pick another model."
         if status in BLIP_STATUS:
             return "Try again in a minute or pick another model."
