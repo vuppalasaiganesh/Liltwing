@@ -59,13 +59,23 @@ def test_a_blip_before_any_line_is_planned_once_more(exc):
 
 
 def test_retry_after_is_honoured_up_to_five_seconds():
-    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=3)) == 3
-    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=120)) == 5
+    assert blip_delay(ProviderError("HTTP 503 from x", status=503, retry_after=3)) == 3
+    assert blip_delay(ProviderError("HTTP 503 from x", status=503, retry_after=120)) == 5
     _, _, _, waits = run(ProviderError("HTTP 503 from x", status=503, retry_after=2.5), "click 1 1\n", max_turns=1)
     assert waits == [2.5]
     assert parse_retry_after("7") == 7 and parse_retry_after(" 1.5 ") == 1.5
     assert parse_retry_after("Wed, 21 Oct 2026 07:28:00 GMT") is None and parse_retry_after("-1") is None
     assert parse_retry_after(None) is None
+
+
+def test_a_rate_limit_is_waited_out_up_to_a_minute():
+    # Groq's free plan: one planner turn fills the per-minute limit and the
+    # 429 says to come back in about 50 s. A 5 s wait always failed again.
+    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=50)) == 50
+    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=120)) == 60
+    assert blip_delay(ProviderError("HTTP 429 from x", status=429)) == 1.0
+    _, _, _, waits = run(ProviderError("HTTP 429 from x", status=429, retry_after=47), "click 1 1\n", max_turns=1)
+    assert waits == [47]
 
 
 def test_two_blips_in_a_row_stop_with_a_next_step():
@@ -182,3 +192,33 @@ def test_the_turn_planned_again_still_gets_the_feedback_of_the_turn_before():
     assert said in failed, "turn 2 is told what went wrong in turn 1"
     assert said in retried, "and so is the same turn planned again"
     assert turn_of(provider.calls[1]) == turn_of(provider.calls[2])
+
+
+def test_a_model_wait_does_not_count_against_the_task_time_limit():
+    # The server's task limit (session.plan) moves by each wait it is told
+    # of, and the brain's own check before each turn leaves it out: Groq's
+    # free plan asks for ~50 s waits, and a 120 s task got two turns. Here a
+    # 0.3 s wait inside 0.2 s limits still finishes the task.
+    brain, _, backend, _ = _live(
+        "",
+        decider=FakeDecider({"risk": 0, "step_done": 0.99}),
+        max_turns=1,
+        early_done_threshold=None,
+        max_seconds=0.2,
+    )
+    brain.provider = Planner(ProviderError("HTTP 429 from x", status=429, retry_after=0.3), "click 1 1\n")
+    told: list[float] = []
+
+    async def go():
+        async with asyncio.timeout(0.2) as limit:
+
+            def moved(s):
+                told.append(s)
+                limit.reschedule(limit.when() + s)
+
+            brain.on_model_wait = moved
+            return await brain.run("open the report")
+
+    result = asyncio.run(go())
+    assert told == [0.3]
+    assert _clicks(backend) == 1 and result.status != "error", result.error

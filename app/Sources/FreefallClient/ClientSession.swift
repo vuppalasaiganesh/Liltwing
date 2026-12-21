@@ -181,6 +181,12 @@ public final class ClientSession {
     var lastRanCmd: String?  // cmd_id of the last command this client finished
     var seenCmds = SeenCommands()  // each cmd_id runs once per session
     var readingFocus = false
+    /// Send the next focus read that starts at or after this time even when
+    /// it matches the last report (see `finish`). Nil: only on change.
+    var republishFocusFrom: Double?
+    /// The brain trusts a focus report only from this long after a command
+    /// that may have moved focus (FOCUS_REPORT_LAG_S is 1.2 s).
+    static let focusReportLag = 1.25
     var stateTimer: Timer?
     /// The brain answered session.created and, for the brain the app
     /// started, proved it holds the owner token. Until then nothing leaves
@@ -714,7 +720,8 @@ public final class ClientSession {
         if framesHeld != nil { heldFrames(nil, since: 0) }
         connection.send(media: MediaFrame(kind: .jpeg, ts: f.ts, seq: f.seq, payload: f.jpeg))
         send(EventType.mediaFrameMeta, f.meta)
-        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect)
+        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect, changedTiles: f.changedTiles, grid: f.grid,
+                       width: f.width, height: f.height)
         frames[f.seq] = f.mapping
         if frames.count > 64, let oldest = frames.keys.min() { frames[oldest] = nil }
         latest = f.mapping
@@ -859,12 +866,19 @@ public final class ClientSession {
             readingFocus = true
             let app = AXSearch.app(target: config.targetApp, bound: capturer?.bound)
             let after = lastRanCmd
+            let started = clock.now()
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 let f = AXSearch.focus(of: app)
                 DispatchQueue.main.async {
-                    self?.lastFocus = f
-                    self?.lastFocusAfter = after
-                    self?.readingFocus = false
+                    guard let self else { return }
+                    self.lastFocus = f
+                    self.lastFocusAfter = after
+                    self.readingFocus = false
+                    if let from = self.republishFocusFrom, started >= from {
+                        self.republishFocusFrom = nil
+                        self.lastState = nil  // send it even when nothing changed
+                        self.publishState()
+                    }
                 }
             }
         }
@@ -1352,6 +1366,11 @@ public final class ClientSession {
         busy = !queue.isEmpty
         lastRanCmd = cmd.cmd_id
         send(EventType.commandResults, CommandResults(results: [commandResult(cmd, out)]))
+        // State goes out only when it changed, so after a click into a text
+        // area the brain kept a focus report read too soon after the click to
+        // trust, and typing words there always asked. Read focus once more
+        // once the brain trusts it and send that read even if it is the same.
+        republishFocusFrom = clock.now() + Self.focusReportLag
         // The local note may name another app: log and show it, never send it.
         // While the model may see Freefall the pill can land in a frame, so
         // it then shows the error without the name.

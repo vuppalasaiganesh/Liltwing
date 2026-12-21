@@ -24,6 +24,13 @@ public struct CapturedFrame: Sendable {
     /// When ScreenCaptureKit captured the pixels (session clock, at most `ts`);
     /// nil when unknown, e.g. the gray placeholder frame.
     public var captured: Double?
+    /// The parts of the frame that changed (FrameGate.changedTiles), kept on
+    /// this Mac for the stale-target check; nil when only `changedRect` is known.
+    public var changedTiles: [[Int]]? = nil
+    /// The frame's FrameGate luma grid (256 x 160 points), kept on this Mac
+    /// so the stale-target check can compare what is at a click now with
+    /// what the model saw; nil when not sampled (a quiet-stream heartbeat).
+    public var grid: [UInt8]? = nil
 
     public var mapping: Mapping { Mapping(shotW: width, shotH: height, display: display) }
     public var meta: FrameMeta {
@@ -603,7 +610,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         let changed = gate.feed(grid, width: w, height: h)
         if changed != nil || clock.now() - lastSent >= options.heartbeat {
             // An empty rect marks a heartbeat: same picture, nothing to re-check.
-            emit(pb, width: w, height: h, changed: changed ?? [], area: area, captured: captured)
+            emit(pb, width: w, height: h, changed: changed ?? [], tiles: changed == nil ? [] : gate.changedTiles,
+                 grid: grid, area: area, captured: captured)
         }
     }
 
@@ -612,7 +620,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         emit(pb, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), changed: [], area: area, captured: captured)
     }
 
-    func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry, captured: Double? = nil) {
+    func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, tiles: [[Int]]? = nil, grid: [UInt8]? = nil,
+              area: DisplayGeometry,
+              captured: Double? = nil) {
         guard !stopped else { return }
         let jpeg: Data?
         var windows: Int?
@@ -635,7 +645,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             jpeg = Self.jpeg(image, quality: options.jpegQuality, context: ci)
         }
         guard let jpeg, !stopped else { return }
-        send(jpeg, width: width, height: height, changed: changed, area: area, windows: windows, captured: captured)
+        send(jpeg, width: width, height: height, changed: changed, tiles: tiles, grid: grid, area: area, windows: windows,
+             captured: captured)
     }
 
     /// True while the bound process still runs under its pid. Once it exits
@@ -698,13 +709,15 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         return out
     }
 
-    func send(_ jpeg: Data, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry, windows: Int?, captured: Double? = nil) {
+    func send(_ jpeg: Data, width: Int, height: Int, changed: [Int]?, tiles: [[Int]]? = nil, grid: [UInt8]? = nil,
+              area: DisplayGeometry, windows: Int?, captured: Double? = nil) {
         seq &+= 1
         let ts = clock.now()
         lastSent = ts
         framesSent += 1
         onFrame(CapturedFrame(jpeg: jpeg, seq: seq, ts: ts, width: width, height: height, display: area, changedRect: changed,
-                              cropped: area != fullDisplay, windows: windows, captured: captured))
+                              cropped: area != fullDisplay, windows: windows, captured: captured, changedTiles: tiles,
+                              grid: grid))
     }
 
     static func jpeg(_ pb: CVPixelBuffer, quality: Double, context: CIContext) -> Data? {

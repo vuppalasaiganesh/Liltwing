@@ -7,7 +7,7 @@ import uuid
 from contextlib import suppress
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageChops
 from .. import draw
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
@@ -81,6 +81,15 @@ def crop_png(frame, a):
 READS_ITS_FRAME = frozenset({"inspect"})
 
 
+# Stale-target check (a line's frame against the newest): a pixel counts as
+# changed past SAME_THRESHOLD of luma (JPEG noise stays under it), and a
+# change at most CARET_MAX_W x CARET_MAX_H px is a blinking text cursor
+# (measured: 2-4 px wide at Wing's JPEG quality).
+SAME_THRESHOLD = 24
+CARET_MAX_W = 4
+CARET_MAX_H = 52
+
+
 def stale(cmd, frame, latest, now):
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
@@ -100,12 +109,21 @@ def stale(cmd, frame, latest, now):
     x, y = point["x"], point["y"]
     u, v = cmd.args.get("x2", x), cmd.args.get("y2", y)
     box = (min(x, u) - 8, min(y, v) - 8, max(x, u) + 9, max(y, v) + 9)
+    # Taller, to tell a text cursor (short) from a divider that moved (long).
+    tall = (box[0], box[1] - CARET_MAX_H, box[2], box[3] + CARET_MAX_H)
 
-    def pixels(f):
-        with Image.open(BytesIO(f.jpeg)) as im:
-            return im.crop(box).tobytes()
+    def changed(b):
+        with Image.open(BytesIO(frame.jpeg)) as a, Image.open(BytesIO(latest.jpeg)) as z:
+            d = ImageChops.difference(a.convert("L").crop(b), z.convert("L").crop(b))
+        return d.point(lambda p: 255 if p > SAME_THRESHOLD else 0).getbbox()
 
-    return pixels(frame) != pixels(latest)
+    if changed(box) is None:
+        return False  # the same picture at the target (JPEG noise aside)
+    # A blinking text cursor next to a click in a document is not something
+    # else under it: a short line at most CARET_MAX_W px wide. Anything else
+    # that changed there (a sheet, a scroll, another label) makes it stale.
+    bb = changed(tall)
+    return bb is None or bb[2] - bb[0] > CARET_MAX_W or bb[3] - bb[1] > CARET_MAX_H
 
 
 def _reported_name(name: str) -> str:
@@ -458,6 +476,38 @@ class SessionBrain(Brain):
         if not isinstance(focus, dict) or _cmd_serial(focus.get("after_cmd")) != s.serial:
             return None
         return bundle
+
+    def keys_focus(self):
+        """client_focus() when it names where keys go now: read after the
+        last command sent to the client finished (`after_cmd` is that command,
+        not just any command after the last focus move), with the app in
+        front the one keys go to (the client reports `frontmost_bundle` only
+        then). Unlike front_bundle(), usable while a line's own command id is
+        already taken but the line has not been sent. None otherwise."""
+        s = self.executor.s
+        focus = self.client_focus()
+        report = s.state.get("ax_focus")
+        bundle = s.state.get("frontmost_bundle")
+        if focus is None or not isinstance(report, dict) or not isinstance(bundle, str) or len(bundle) > 255:
+            return None
+        if _cmd_serial(report.get("after_cmd")) != _cmd_serial(s.sent_cmd_id):
+            return None
+        return focus, bundle
+
+    def client_reports_focus(self):
+        return bool(getattr(self.executor.s, "focus_reported", False))
+
+    def keys_focus_miss(self):
+        s = self.executor.s
+        report = s.state.get("ax_focus")
+        if not isinstance(report, dict):
+            return "no focus report"
+        if self.client_focus() is None:
+            lag = getattr(s, "state_t", 0.0) - getattr(s, "focus_moved_t", 0.0)
+            return f"report not newer than the focus move (after {report.get('after_cmd')!r}, {lag:.2f} s after it)"
+        if not isinstance(s.state.get("frontmost_bundle"), str):
+            return "keys go to an app that is not in front"
+        return f"read after {report.get('after_cmd')!r}, last sent {s.sent_cmd_id!r}"
 
     def _note_focus_moved(self):
         # Kept on the session, not this brain: each task (and each Insert)

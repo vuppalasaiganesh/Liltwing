@@ -14,6 +14,13 @@ public struct FrameGate {
     public static let cols = 256, rows = 160
     public var threshold: Int
     public private(set) var last: [UInt8]?
+    /// What changed in the last reported change, as row runs of `tile` x
+    /// `tile` grid cells (about 40 px in a 1280 px frame), in frame pixels;
+    /// empty when nothing changed. The stale-target check tests a click
+    /// against these, not the one box around all of them: text streaming in
+    /// one window no longer makes a click in another window look stale.
+    public private(set) var changedTiles: [[Int]] = []
+    public static let tile = 8
 
     public init(threshold: Int = 6) { self.threshold = threshold }
 
@@ -38,14 +45,22 @@ public struct FrameGate {
     public mutating func feed(_ grid: [UInt8], width: Int, height: Int) -> [Int]? {
         guard let prev = last, prev.count == grid.count else {
             last = grid
+            changedTiles = [[0, 0, width, height]]
             return [0, 0, width, height]
         }
+        let tc = Self.cols / Self.tile, tr = Self.rows / Self.tile
+        var tiles = [Bool](repeating: false, count: tc * tr)
         var minC = Int.max, minR = Int.max, maxC = -1, maxR = -1
         for i in 0..<grid.count where abs(Int(grid[i]) - Int(prev[i])) > threshold {
             let r = i / Self.cols, c = i % Self.cols
             minC = min(minC, c); maxC = max(maxC, c); minR = min(minR, r); maxR = max(maxR, r)
+            tiles[(r / Self.tile) * tc + c / Self.tile] = true
         }
-        guard maxC >= 0 else { return nil }
+        guard maxC >= 0 else {
+            changedTiles = []
+            return nil
+        }
+        changedTiles = Self.runs(tiles, cols: tc, rows: tr, width: width, height: height)
         // Keep the baseline until a change is reported so successive small
         // updates can accumulate instead of disappearing into heartbeats.
         last = grid
@@ -54,5 +69,25 @@ public struct FrameGate {
         return [x, y, Int(Double(maxC + 1) * cw) - x, Int(Double(maxR + 1) * rh) - y]
     }
 
-    public mutating func reset() { last = nil }
+    public mutating func reset() {
+        last = nil
+        changedTiles = []
+    }
+
+    /// Changed tiles as one rect per horizontal run, `[x, y, w, h]` in frame pixels.
+    static func runs(_ tiles: [Bool], cols: Int, rows: Int, width: Int, height: Int) -> [[Int]] {
+        let tw = Double(width) / Double(cols), th = Double(height) / Double(rows)
+        var out: [[Int]] = []
+        for r in 0..<rows {
+            var c = 0
+            while c < cols {
+                guard tiles[r * cols + c] else { c += 1; continue }
+                let start = c
+                while c < cols, tiles[r * cols + c] { c += 1 }
+                let x = Int(Double(start) * tw), y = Int(Double(r) * th)
+                out.append([x, y, Int(Double(c) * tw) - x, Int(Double(r + 1) * th) - y])
+            }
+        }
+        return out
+    }
 }

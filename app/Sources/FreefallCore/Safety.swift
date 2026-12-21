@@ -207,7 +207,23 @@ public struct FrameHistory: Sendable {
         public var seq: UInt32
         public var ts: Double
         public var changedRect: [Int]?
+        /// The parts that changed (FrameGate.changedTiles); nil: only `changedRect` is known.
+        public var changedTiles: [[Int]]? = nil
+        /// The frame's luma grid (FrameGate.cols x FrameGate.rows points over
+        /// `width` x `height` frame pixels); nil when not sampled.
+        public var grid: [UInt8]? = nil
+        public var width = 0
+        public var height = 0
     }
+
+    /// Grid shape and the per-point change that counts (FrameGate's own
+    /// threshold is 6, for "anything moved"; this one is for "is it still
+    /// the same thing", so anti-aliasing and video noise do not count).
+    public static let gridCols = 256, gridRows = 160
+    public static let sameThreshold = 24
+    /// A blinking text cursor: changed points in one grid column, at most
+    /// this many points (about 52 px of a 1280 px frame) tall.
+    public static let caretRows = 10
 
     public var staleMs: Double
     public var capacity: Int
@@ -218,8 +234,10 @@ public struct FrameHistory: Sendable {
         self.capacity = capacity
     }
 
-    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?) {
-        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect))
+    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?, changedTiles: [[Int]]? = nil,
+                                grid: [UInt8]? = nil, width: Int = 0, height: Int = 0) {
+        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect, changedTiles: changedTiles, grid: grid,
+                             width: width, height: height))
         if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
     }
 
@@ -234,13 +252,64 @@ public struct FrameHistory: Sendable {
         let later = entries.filter { $0.seq > seq }
         guard !later.isEmpty else { return false }
         guard let p = point else { return true }
+        func touches(_ r: [Int]) -> Bool {
+            guard r.count == 4 else { return true }
+            return p.x + radius >= r[0] && p.x - radius <= r[0] + r[2] && p.y + radius >= r[1] && p.y - radius <= r[1] + r[3]
+        }
+        var near = false
         for e in later {
+            if let tiles = e.changedTiles {
+                // What changed, not the box around it all: a window streaming
+                // text far away does not make this click stale.
+                if tiles.contains(where: touches) { near = true; break }
+                continue
+            }
             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
-            guard r.count == 4 else { return true }
-            let hit = p.x + radius >= r[0] && p.x - radius <= r[0] + r[2] && p.y + radius >= r[1] && p.y - radius <= r[1] + r[3]
-            if hit { return true }
+            if touches(r) { near = true; break }
         }
-        return false
+        guard near else { return false }
+        // Something changed near the target since the model's frame. What
+        // counts is whether what is there now differs from what the model
+        // saw: a text cursor that blinked (in a document, always near the
+        // click), or a menu that opened and closed again, does not make the
+        // click land on something else. Without both grids, it is stale.
+        guard let now = current(after: seq), let a = base.grid, let b = now.grid,
+              a.count == Self.gridCols * Self.gridRows, b.count == a.count,
+              base.width > 0, base.height > 0, (now.width, now.height) == (base.width, base.height)
+        else { return true }
+        return Self.differs(a, b, at: p, radius: radius, width: base.width, height: base.height)
+    }
+
+    /// The newest frame's entry when its grid shows the screen now: the
+    /// newest entry with a grid, past heartbeats only (same picture).
+    func current(after seq: UInt32) -> Entry? {
+        for e in entries.reversed() where e.seq > seq {
+            if e.grid != nil { return e }
+            if e.changedRect?.isEmpty != true { return nil }  // a change with no grid: unknown
+        }
+        return nil
+    }
+
+    /// True when the grids differ within `radius` px of `p` by more than a
+    /// blinking text cursor: any changed point, unless all of them are in
+    /// one grid column and at most `caretRows` tall.
+    public static func differs(_ a: [UInt8], _ b: [UInt8], at p: (x: Int, y: Int), radius: Int, width: Int,
+                               height: Int) -> Bool {
+        let cw = Double(width) / Double(gridCols), rh = Double(height) / Double(gridRows)
+        let c0 = max(0, Int((Double(p.x - radius) / cw).rounded(.down)))
+        let c1 = min(gridCols - 1, Int((Double(p.x + radius) / cw).rounded(.down)))
+        let r0 = max(0, Int((Double(p.y - radius) / rh).rounded(.down)))
+        let r1 = min(gridRows - 1, Int((Double(p.y + radius) / rh).rounded(.down)))
+        guard c0 <= c1, r0 <= r1 else { return false }
+        var minC = Int.max, maxC = -1, minR = Int.max, maxR = -1
+        for r in r0...r1 {
+            for c in c0...c1 where abs(Int(a[r * gridCols + c]) - Int(b[r * gridCols + c])) > sameThreshold {
+                minC = min(minC, c); maxC = max(maxC, c); minR = min(minR, r); maxR = max(maxR, r)
+            }
+        }
+        guard maxC >= 0 else { return false }  // the same picture there
+        let caret = minC == maxC && maxR - minR + 1 <= caretRows
+        return !caret
     }
 }
