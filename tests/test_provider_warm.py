@@ -5,7 +5,6 @@ mid-start leaves no process; other planners start nothing. Stub Codex only."""
 
 import asyncio
 import json
-import stat
 import sys
 import time
 from tempfile import TemporaryDirectory
@@ -18,6 +17,7 @@ import pytest
 from test_chatgpt_provider import STUB, _ignore_real_codex_install, jpeg_frame, send  # noqa: F401  (autouse fixture)
 
 from freefall.config import Config
+from script_exe import python_exe
 from freefall.providers import chatgpt
 from freefall.server import Hub
 from freefall.server import session as session_mod
@@ -34,13 +34,12 @@ def codex(tmp_path):
     settings = tmp_path / "stub-settings.json"
     log = tmp_path / "codex.jsonl"
     settings.write_text(json.dumps({"CODEX_STUB_LOG": str(log), "CODEX_STUB_MODE": "lines"}), encoding="utf-8")
-    exe.write_text(
-        f"#!{sys.executable}\nimport json, os, runpy\n"
+    python_exe(
+        exe,
+        "import json, os, runpy\n"
         f"os.environ.update(json.load(open({str(settings)!r}, encoding='utf-8')))\n"
         f"runpy.run_path({str(STUB)!r}, run_name='__main__')\n",
-        encoding="utf-8",
     )
-    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
 
     def entries():
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []

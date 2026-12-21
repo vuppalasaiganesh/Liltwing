@@ -62,7 +62,7 @@ tested together on a real Mac.
 1. A live end-to-end test with a real model and microphone, then measured accuracy.
 2. An installer and signed release (today it builds from source with `make app`).
 3. A broader model path for hands-free mode (today it expects a ChatGPT plan and a Groq key).
-4. Finishing the rename in a few internals (Freefall's update checker and `freefall doctor`).
+4. Finishing the rename in Freefall's update checker (`freefall doctor` now checks Wing).
 
 ## Sources
 

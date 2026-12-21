@@ -143,7 +143,7 @@ def test_serve_says_where_the_key_came_from(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_OR_KEY)
     monkeypatch.setenv("FREEFALL_APP_KEYS", "OPENROUTER_API_KEY")
     notes = serve_notes(Config(provider="openrouter:x/y", decider="local"))
-    assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from Freefall.app (Keychain)"
+    assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from Wing (Keychain)"
     assert len(notes) == 2 and "push to talk is off" in notes[0]  # no OpenAI key for speech (public #1250)
     assert not any("sk-or" in n for n in notes)
     monkeypatch.delenv("FREEFALL_APP_KEYS")
@@ -153,7 +153,7 @@ def test_serve_says_where_the_key_came_from(monkeypatch):
 def test_serve_without_key_says_who_should_supply_it(monkeypatch):
     _clear_keys(monkeypatch)
     monkeypatch.setenv("FREEFALL_APP_KEYS", "")  # started by the app, nothing saved
-    assert "not saved in Freefall.app" in serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
+    assert "not saved in Wing" in serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
     monkeypatch.delenv("FREEFALL_APP_KEYS")  # started by hand
     monkeypatch.setattr("sys.platform", "darwin")
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
@@ -166,7 +166,7 @@ def test_missing_key_advice_matches_preview_platform(monkeypatch, platform):
     monkeypatch.delenv("FREEFALL_APP_KEYS", raising=False)
     monkeypatch.setattr("sys.platform", platform)
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
-    assert "needs OPENROUTER_API_KEY" in note and "Freefall.app" not in note
+    assert "needs OPENROUTER_API_KEY" in note and "Wing" not in note
     if platform == "win32":
         assert "user environment variables" in note and "export " not in note
         assert "restart" in note
@@ -212,9 +212,24 @@ def test_doctor_names_the_selected_model_and_its_key(monkeypatch):
 
     assert selected_key_report(Config(provider="fake:demo"), *app_selection(_Run("Demo", True))) == [
         "Selected model: fake:demo (needs no key)",
-        "Freefall.app uses Demo, which needs no key.",
+        "Wing uses Demo, which needs no key.",
     ]
     assert app_selection(_Run(None, True)) == (None, None)  # app never opened
+
+
+def test_doctor_reads_wings_own_settings_and_keychain(monkeypatch):
+    # Wing's settings (defaults domain) and Keychain service are dev.wing.mac,
+    # not Freefall's ai.freefall.app, and Groq is one of its models.
+    _clear_keys(monkeypatch)
+    monkeypatch.delenv("FREEFALL_KEYCHAIN_SERVICE", raising=False)
+    run = _Run("Groq", True)
+    assert app_selection(run) == ("Groq", True)
+    assert run.calls[0][-2:] == ["dev.wing.mac", "provider"]
+    keychain_call = run.calls[1]
+    assert keychain_call[keychain_call.index("-s") + 1] == "dev.wing.mac"
+    assert keychain_call[keychain_call.index("-a") + 1] == "GROQ_API_KEY"
+    lines = selected_key_report(Config(provider="groq:qwen/qwen3.8-27b"), *app_selection(_Run("Groq", False)))
+    assert lines[1].startswith("FAIL: Wing uses Groq, but no GROQ_API_KEY is saved in the app yet")
 
 
 def test_brain_exits_when_the_app_closes_its_stdin(monkeypatch):

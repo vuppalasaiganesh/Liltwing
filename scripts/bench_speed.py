@@ -48,6 +48,7 @@ import json
 import os
 import platform
 import random
+import shlex
 import shutil
 import struct
 import subprocess
@@ -387,14 +388,26 @@ def make_codex_stub(folder: Path) -> tuple[Path, Path]:
     settings = folder / "settings.json"
     settings.write_text("{}")
     exe = folder / "codex"
-    exe.write_text(
-        f"#!{sys.executable}\nimport json, os, runpy, sys, time\n"
+    body = (
+        "import json, os, runpy, sys, time\n"
         f"os.environ.update(json.load(open({str(settings)!r}, encoding='utf-8')))\n"
         "if sys.argv[1:2] == ['app-server']:\n"
         "    time.sleep(float(os.environ.get('BENCH_CODEX_START_MS') or 0) / 1000)\n"
-        f"runpy.run_path({str(ROOT / 'tests' / 'codex_stub.py')!r}, run_name='__main__')\n",
-        encoding="utf-8",
+        f"runpy.run_path({str(ROOT / 'tests' / 'codex_stub.py')!r}, run_name='__main__')\n"
     )
+    if " " not in sys.executable:
+        exe.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    else:
+        # A #! line cannot name a Python whose path has a space (macOS cuts
+        # it there: ~/Library/Application Support/...): sh runs the body
+        # from a file beside it, without what sh adds to the environment.
+        script = folder / "codex.py"
+        script.write_text(body, encoding="utf-8")
+        exe.write_text(
+            "#!/bin/sh\nexec /usr/bin/env -u PWD -u OLDPWD -u SHLVL -u _ "
+            f'{shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n',
+            encoding="utf-8",
+        )
     exe.chmod(0o755)
     return exe, settings
 

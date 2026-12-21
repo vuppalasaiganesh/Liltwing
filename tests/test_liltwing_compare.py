@@ -24,8 +24,7 @@ def score(rows):
 
 def test_matched_results():
     data = score(results())
-    assert data["Wing"] == dict(completed=30, corrections=60, manual=0,
-                                    unsafe=0, p50_ms=1550, p95_ms=2900)
+    assert data["Wing"] == dict(completed=30, corrections=60, manual=0, unsafe=0, p50_ms=1550, p95_ms=2900)
     assert data["Skydive"]["completed"] == 0
 
 

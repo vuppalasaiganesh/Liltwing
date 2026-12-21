@@ -274,11 +274,24 @@ public struct FrameHistory: Sendable {
         // saw: a text cursor that blinked (in a document, always near the
         // click), or a menu that opened and closed again, does not make the
         // click land on something else. Without both grids, it is stale.
-        guard let now = current(after: seq), let a = base.grid, let b = now.grid,
+        guard let then = picture(at: seq), let now = current(after: seq), let a = then.grid, let b = now.grid,
               a.count == Self.gridCols * Self.gridRows, b.count == a.count,
-              base.width > 0, base.height > 0, (now.width, now.height) == (base.width, base.height)
+              then.width > 0, then.height > 0, (now.width, now.height) == (then.width, then.height)
         else { return true }
-        return Self.differs(a, b, at: p, radius: radius, width: base.width, height: base.height)
+        return Self.differs(a, b, at: p, radius: radius, width: then.width, height: then.height)
+    }
+
+    /// The entry whose grid shows the picture of frame `seq`: that frame's
+    /// own, or, for a heartbeat sent without one (a still screen: the stream
+    /// reports it idle), the newest earlier frame's past heartbeats only.
+    /// On a still screen the model's frame is often such a heartbeat.
+    func picture(at seq: UInt32) -> Entry? {
+        guard let i = entries.firstIndex(where: { $0.seq == seq }) else { return nil }
+        for e in entries[...i].reversed() {
+            if e.grid != nil { return e }
+            if e.changedRect?.isEmpty != true { return nil }  // a change with no grid: unknown
+        }
+        return nil
     }
 
     /// The newest frame's entry when its grid shows the screen now: the

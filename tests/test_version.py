@@ -63,6 +63,10 @@ def test_the_msi_check_example_names_it():
     assert re.findall(r"out/Freefall-(\d+\.\d+\.\d+)-x64\.msi", script) == [VERSION]
 
 
+@pytest.mark.skipif(
+    not (ROOT / ".github" / "workflows" / "release.yml").exists(),
+    reason="this fork ships no upstream release.yml (Liltwing removed it)",
+)
 def test_the_release_workflow_refuses_a_tag_for_another_version():
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     job = re.search(r"(?ms)^  version:\n(.*?)(?=^  [\w-]+:\n)", text)

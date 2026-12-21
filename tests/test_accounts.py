@@ -38,7 +38,10 @@ def only(*ids: str) -> tuple[accounts.AgentCLI, ...]:
     return tuple(by_id(i) for i in ids)
 
 
-def detect(home: Path, clis=accounts.CLIS, timeout: float = 3, **env: str) -> dict[str, str]:
+def detect(home: Path, clis=accounts.CLIS, timeout: float = accounts.TIMEOUT, **env: str) -> dict[str, str]:
+    # The app's own limit: at 3 s a status script timed out on a loaded
+    # machine (a full test run beside a build); a probe that answers returns
+    # at once whatever the limit.
     return accounts.detect(clis, env={"HOME": str(home), "PATH": "", **env}, home=home, timeout=timeout)
 
 

@@ -72,10 +72,26 @@ def test_a_rate_limit_is_waited_out_up_to_a_minute():
     # Groq's free plan: one planner turn fills the per-minute limit and the
     # 429 says to come back in about 50 s. A 5 s wait always failed again.
     assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=50)) == 50
-    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=120)) == 60
+    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=60)) == 60
     assert blip_delay(ProviderError("HTTP 429 from x", status=429)) == 1.0
     _, _, _, waits = run(ProviderError("HTTP 429 from x", status=429, retry_after=47), "click 1 1\n", max_turns=1)
     assert waits == [47]
+
+
+def test_a_daily_rate_limit_is_not_waited_for_and_says_when_it_frees_up():
+    # Groq's free plan, tokens per day used up: "Please try again in
+    # 34m53.04s". Wing waited 60 s, asked again, and failed anyway.
+    tpd = ProviderError("HTTP 429 from api.groq.com: tokens per day (TPD)", status=429, retry_after=2093.04)
+    assert blip_delay(tpd) is None
+    assert blip_delay(ProviderError("HTTP 429 from x", status=429, retry_after=61)) is None
+    assert blip_delay(ProviderError("HTTP 503 from x", status=503, retry_after=120)) == 5.0  # not a rate limit
+    result, provider, backend, waits = run(tpd, 'click 1 1\ndone "never"\n')
+    assert waits == [] and len(provider.calls) == 1
+    assert _clicks(backend) == 0
+    assert result.status == "error"
+    assert result.error.startswith("The model's rate limit frees up in about 35 min"), result.error
+    assert "pick another model" in result.error and "after one retry" not in result.error
+    assert "3 h" in next_step(ProviderError("HTTP 429", status=429, retry_after=3 * 3600))
 
 
 def test_two_blips_in_a_row_stop_with_a_next_step():

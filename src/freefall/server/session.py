@@ -1233,9 +1233,17 @@ class Session:
             await self.publish_tasks()
             await self.label("Thinking")
             async with asyncio.timeout(self.cfg.max_seconds) as limit:
-                # A wait for the model (a rate limit's Retry-After) does not
-                # count against the task's time.
-                b.on_model_wait = lambda s: limit.reschedule((limit.when() or 0) + s)
+
+                def move_limit(s: float) -> None:
+                    # A wait for the model (a rate limit's Retry-After) does
+                    # not count against the task's time. A limit that already
+                    # went off (or was left) is not moved.
+                    when = limit.when()
+                    if when is not None and not limit.expired():
+                        with suppress(RuntimeError):
+                            limit.reschedule(when + s)
+
+                b.on_model_wait = move_limit
                 await self.fresh(allow_held=True)
                 self.planning = b
                 try:
@@ -1248,6 +1256,7 @@ class Session:
                                 raise ValueError("capture stopped")
                             hint = routines.handoff(b, routine)
                             b = self.planning = self.brain(planning=True)
+                            b.on_model_wait = move_limit
                             b.hints.append(hint)
                             b.private_hints.append(hint)
                             result = await b.run(routine.request)

@@ -26,8 +26,13 @@ SCRIPT = (PKG / "build-msi.ps1").read_text(encoding="utf-8")
 START = (PKG / "freefall.cmd").read_text(encoding="utf-8")
 CHECK = (PKG / "check-msi.ps1").read_text(encoding="utf-8")
 WORKFLOWS = {
-    name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8") for name in ("ci.yml", "release.yml")
+    name: (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+    for name in ("ci.yml", "release.yml")
+    if (ROOT / ".github/workflows" / name).exists()
 }
+NEEDS_WORKFLOWS = pytest.mark.skipif(
+    len(WORKFLOWS) < 2, reason="this fork ships no upstream ci.yml and release.yml (Liltwing removed them)"
+)
 W = "{http://wixtoolset.org/schemas/v4/wxs}"
 UI = "{http://wixtoolset.org/schemas/v4/wxs/ui}"
 
@@ -316,6 +321,7 @@ def test_the_launcher_stops_when_the_client_fails_and_never_says_ready(tmp_path)
     assert code == 1 and "within a minute" in out and "Freefall is ready" not in out and probes == 61 and started
 
 
+@NEEDS_WORKFLOWS
 def test_ci_and_release_install_check_and_remove_the_msi():
     for name, text in WORKFLOWS.items():
         job = re.search(r"(?ms)^  msi:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)

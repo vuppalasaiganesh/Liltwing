@@ -1,4 +1,5 @@
 """Create a paired trial sheet or summarize completed trials without storing speech."""
+
 import csv
 import math
 import sys
@@ -23,7 +24,7 @@ def template(stream):
     writer = csv.writer(stream)
     writer.writerow(FIELDS)
     for i, task in enumerate(TASKS * 3):
-        for app in (APPS if i % 2 == 0 else APPS[::-1]):
+        for app in APPS if i % 2 == 0 else APPS[::-1]:
             writer.writerow((i + 1, app, task, "", "", "", "", ""))
 
 
@@ -34,26 +35,33 @@ def summarize(stream):
     scores = {app: {} for app in APPS}
     for row in rows:
         app, trial = row["assistant"], int(row["trial"])
-        if (app not in scores or not 1 <= trial <= 30 or trial in scores[app]
-                or row["task"] != TASKS[(trial - 1) % len(TASKS)]):
+        if (
+            app not in scores
+            or not 1 <= trial <= 30
+            or trial in scores[app]
+            or row["task"] != TASKS[(trial - 1) % len(TASKS)]
+        ):
             raise ValueError("Invalid or duplicate trial")
         if any(row[k] not in ("0", "1") for k in ("success", "manual", "unsafe")):
             raise ValueError("Expected binary results")
         corrections, elapsed = int(row["corrections"]), int(row["elapsed_ms"])
         if corrections < 0 or elapsed <= 0:
             raise ValueError("Expected nonnegative corrections and positive time")
-        scores[app][trial] = (int(row["success"]), corrections, int(row["manual"]),
-                              int(row["unsafe"]), elapsed)
+        scores[app][trial] = (int(row["success"]), corrections, int(row["manual"]), int(row["unsafe"]), elapsed)
     if any(len(v) != 30 for v in scores.values()):
         raise ValueError("Expected 30 complete pairs")
     result = {}
     for app, trials in scores.items():
         success, corrections, manual, unsafe, elapsed = zip(*trials.values())
         times = sorted(elapsed)
-        result[app] = dict(completed=sum(success), corrections=sum(corrections),
-                           manual=sum(manual), unsafe=sum(unsafe),
-                           p50_ms=(times[14] + times[15]) / 2,
-                           p95_ms=times[math.ceil(.95 * len(times)) - 1])
+        result[app] = dict(
+            completed=sum(success),
+            corrections=sum(corrections),
+            manual=sum(manual),
+            unsafe=sum(unsafe),
+            p50_ms=(times[14] + times[15]) / 2,
+            p95_ms=times[math.ceil(0.95 * len(times)) - 1],
+        )
     return result
 
 
