@@ -106,6 +106,72 @@ public struct AXNode: CustomStringConvertible {
         AXUIElementSetAttributeValue(element, name as CFString, value) == .success
     }
 
+    /// A parameterized attribute (AXRangeForPosition and the like); nil when
+    /// the element does not answer it.
+    public func attr(_ name: String, _ parameter: CFTypeRef) -> CFTypeRef? {
+        var value: CFTypeRef?
+        let err = AXUIElementCopyParameterizedAttributeValue(element, name as CFString, parameter, &value)
+        return err == .success ? value : nil
+    }
+
+    /// Puts the text insertion point where a click at `p` (global points)
+    /// would: before the character under it, or after it when `p` is on its
+    /// right half (not after a line break: a click right of a line's end
+    /// stays on that line). Background clicks only focus a text element, so
+    /// without this, words typed after `click` at the end of a line went in
+    /// wherever the insertion point was (a document just opened: its start).
+    /// False when the element cannot say or set it.
+    @discardableResult
+    public func placeInsertionPoint(at p: CGPoint) -> Bool {
+        guard isSettable(kAXSelectedTextRangeAttribute) else { return false }
+        let count = (attr(kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
+        func caretAt(_ index: Int) -> Bool {
+            var caret = CFRange(location: index, length: 0)
+            guard let cv = AXValueCreate(.cfRange, &caret) else { return false }
+            return set(kAXSelectedTextRangeAttribute, cv)
+        }
+        var point = p
+        guard let pv = AXValueCreate(.cgPoint, &point),
+              let raw = attr(kAXRangeForPositionParameterizedAttribute, pv), CFGetTypeID(raw) == AXValueGetTypeID()
+        else {
+            // No character there (TextEdit: the empty part of the page below
+            // the text). A click below the last line goes to the end of the
+            // text, above the first line to its start.
+            guard let count else { return false }
+            if count == 0 { return caretAt(0) }
+            if let last = bounds(of: CFRange(location: count - 1, length: 1)), p.y > last.maxY { return caretAt(count) }
+            if let first = bounds(of: CFRange(location: 0, length: 1)), p.y < first.minY { return caretAt(0) }
+            return false
+        }
+        var hit = CFRange()
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &hit), hit.location >= 0 else { return false }
+        if let count, hit.location >= count { return caretAt(count) }
+        var one = CFRange(location: hit.location, length: max(1, hit.length))
+        var text: String?
+        if let rv = AXValueCreate(.cfRange, &one) {
+            text = attr(kAXStringForRangeParameterizedAttribute, rv) as? String
+        }
+        return caretAt(Self.insertionIndex(hit: hit.location, length: one.length, bounds: bounds(of: one), text: text,
+                                           x: p.x))
+    }
+
+    /// Where the characters in `range` are drawn (global points), if the element says.
+    func bounds(of range: CFRange) -> CGRect? {
+        var r = range
+        guard let rv = AXValueCreate(.cfRange, &r), let b = attr(kAXBoundsForRangeParameterizedAttribute, rv),
+              CFGetTypeID(b) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        return AXValueGetValue(b as! AXValue, .cgRect, &rect) ? rect : nil
+    }
+
+    /// Where the insertion point goes for a click at `x` on the character(s)
+    /// at `hit` (`length` long, drawn in `bounds`, reading `text`).
+    static func insertionIndex(hit: Int, length: Int, bounds: CGRect?, text: String?, x: CGFloat) -> Int {
+        if let text, text.contains(where: \.isNewline) { return hit }  // right of a line's end: that line
+        guard let b = bounds, b.width > 0, x > b.midX else { return hit }
+        return hit + max(1, length)
+    }
+
     /// Hit test. On an application element the app itself answers, so this
     /// works even when other windows cover the point.
     public func element(at point: CGPoint) -> AXNode? {

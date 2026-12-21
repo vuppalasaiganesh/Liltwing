@@ -487,6 +487,9 @@ public final class Executor {
                 lastFocused = n
                 var obs = n.summary
                 obs["focused"] = String(AXNode.application(pid: n.pid).focused.map { CFEqual($0.element, n.element) } ?? false)
+                // A click also puts the insertion point where it lands; focus
+                // alone left it where it was. Never in a password field.
+                if !n.isSecure { obs["caret"] = n.placeInsertionPoint(at: cursor) ? "placed" : "unchanged" }
                 return ExecOutcome(ok: true, via: "ax-focus", postedAt: t, observed: obs, planned: planned, cursor: cursor)
             }
             if AXNode.pressRoles.contains(n.role), n.actions.contains(kAXPressAction) {
