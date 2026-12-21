@@ -554,7 +554,11 @@ def test_a_screen_that_never_settles_cannot_stop_every_turn():
     with nothing done, the next turn runs to the end."""
     decider = FakeDecider({"risk": 0, "step_done": 0.9, "needs_replan": 0.9})
     brain, provider, backend, _ = make(
-        ['click 10 10\ndone "ok"\n'] * 3, decider=decider, delay=0.2, dry_run=False, replan_check=True,
+        ['click 10 10\ndone "ok"\n'] * 3,
+        decider=decider,
+        delay=0.2,
+        dry_run=False,
+        replan_check=True,
         app_response_timeout_s=0.01,
     )
 

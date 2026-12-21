@@ -50,8 +50,11 @@ from ..safety.gate import (
     CHORD_MODIFIERS,
     FOCUS_KEYS,
     MODIFIER_KEYS,
+    UNKNOWN_FOCUS,
     SafetyGate,
     Verdict,
+    has_line_break,
+    is_focus_key,
     leaves_field_at,
 )
 from ..safety.acting import acting
@@ -114,6 +117,11 @@ BACKGROUND_OPENED = (
 # submits the field's form or does nothing; it presses no button).
 # "field" and "combobox": the roles the Rust clients (Windows, Linux) report.
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "field", "combobox"}
+# How long typed text that would ask only because focus is unknown waits for
+# the client's focus report after the click before it (client.state is sent
+# every 0.5 s, a report counts 1.2 s after the focus moved, and the client
+# sends a fresh read 1.25 s after each command even when nothing changed).
+FOCUS_REPORT_WAIT_S = 3.0
 
 
 def moves_focus(cmd: Command) -> bool:
@@ -497,6 +505,10 @@ class Brain:
         self._model_failed = False  # the last turn ended because the model call failed
         self._turn_commands = 0  # command lines of the current turn handed to the dispatcher
         self._blip_sleep = asyncio.sleep  # the wait before planning a turn again after a model blip; tests replace it
+        # Called with the seconds of that wait before it starts: the server
+        # moves the task's time limit by as much (nothing runs meanwhile, and
+        # a free plan's rate limit can take 50 s of a 120 s task).
+        self.on_model_wait = None
         self.last_point = None  # PointResult of the last `point` line
         self._inspected = False  # guide: this turn asked to inspect, so another turn follows
         self._showed = False  # guide: this turn had a line that was not refused
@@ -879,10 +891,73 @@ class Brain:
         (client.state `ax_focus`), as an element dict; None here."""
         return None
 
+    def keys_focus(self) -> tuple[dict, str] | None:
+        """(focused element, bundle id of its app) when the client's report
+        names where keys go now: read after the last command sent to the
+        client finished, from the app in front while keys go to it. None
+        here."""
+        return None
+
+    def client_reports_focus(self) -> bool:
+        """The client has sent a focus report (client.state `ax_focus`) this
+        session; False here."""
+        return False
+
+    def keys_focus_miss(self) -> str:
+        """Why keys_focus() is None, for the session log (no app text)."""
+        return "no client focus reports here"
+
     def _note_focus_moved(self) -> None:
         """A line that may have moved keyboard focus just ran: older focus
         reports from the client no longer count."""
         self._focus_moved_t = time.monotonic()
+
+    async def _focus_now_known(self, cmd: Command, assessed: Verdict, frame: Frame, plan: dict | None) -> Verdict:
+        """Space and Return ask when nothing names the focused element, and so
+        does typed text with a space (a space presses a focused button). The
+        check ran while the model was still writing, before the lines in
+        front of it had run, so in Screen capture (no element table) `click`
+        then `type "two words"`, or `press cmd+f`, `type "x"`, `press return`
+        always asked. Now that those lines ran, the client's focus report can
+        name the focus (read after the last command finished, from the app
+        the keys go to):
+        - typed text with a space runs when the focus is a text field or text
+          area whose name does not ask (send, delete, pay, a password);
+        - Space and Return are checked again against it the normal way:
+          Return in a search field, or in a document of an editor app, runs;
+          Return in a text field that may send, or a button that asks, asks.
+        Anything else asks as before: a line break or Tab in typed text, no
+        fresh report in FOCUS_REPORT_WAIT_S. No wait in Dry-run (nothing is
+        posted, the line only says it would ask) or with a client that has
+        sent no focus report this session (one that never does)."""
+        if assessed.action != "confirm" or assessed.reason != UNKNOWN_FOCUS:
+            return assessed
+        if self.cfg.dry_run or not self.client_reports_focus():
+            return assessed
+        if cmd.verb == "type":
+            text = cmd.args["text"]
+            if has_line_break(text) or leaves_field_at(text) >= 0:
+                return assessed
+        elif not is_focus_key(cmd):
+            return assessed
+        deadline = time.monotonic() + FOCUS_REPORT_WAIT_S
+        while (known := self.keys_focus()) is None:
+            if time.monotonic() >= deadline or self._stopping():
+                self._log("focus_unknown", line=cmd.raw, why=self.keys_focus_miss())
+                return assessed
+            await asyncio.sleep(0.1)
+        focus, bundle = known
+        if cmd.verb == "type":
+            if focus.get("role") not in TEXT_ROLES or self.gate.floor(cmd, "", [focus]):
+                return assessed
+            self._log("focus_known", line=cmd.raw, role=focus.get("role"))
+            return Verdict(
+                "allow", f"types into {element_describe(focus)}", assessed.risk, assessed.decision_ms, assessed.backend
+            )
+        context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+        again = await self.gate.assess(cmd, frame, context, **{**(plan or {}), "targets": [focus], "app": bundle})
+        self._log("focus_known", line=cmd.raw, role=focus.get("role"), verdict=again.action)
+        return again
 
     def _focused(self) -> list[dict]:
         """What Space or Return would press: the brain's planned focus and,
@@ -1401,7 +1476,7 @@ class Brain:
                 f"{cmd.as_written} refused: move the pointer to the start point first (move X Y), then hold mouse."
             )
         else:
-            verdict = await self._finalize(cmd, await assessment)
+            verdict = await self._finalize(cmd, await self._focus_now_known(cmd, await assessment, frame, plan))
         timing.extra["verdict"] = verdict.action
         if verdict.fast:
             timing.extra["risk_backend"] = verdict.backend
@@ -2394,12 +2469,15 @@ class Brain:
         turn = 0
         reread = False  # this turn was already planned again after an unreadable reply (#1060)
         blip_retried = False  # this turn was already planned again after a model blip
+        model_waited = 0.0  # seconds spent waiting before planning a turn again (not counted as task time)
         while turn < self.cfg.max_turns:
             if self.killswitch.stopped:
                 result.status = "stopped"
                 result.summary = self.killswitch.reason or "stopped"
                 break
-            if self.clock.now() - start > self.cfg.max_seconds:
+            if self.clock.now() - start - model_waited > self.cfg.max_seconds:
+                # A wait for the model (a rate limit's Retry-After) does not
+                # count: nothing ran, and a free plan asks for ~50 s waits.
                 result.status = "timeout"
                 break
             if self.interrupted.is_set():
@@ -2490,6 +2568,9 @@ class Brain:
                         f"model call failed ({error_text(exc, limit=200)}); trying this turn once more in {wait:g} s"
                     )
                     self._log("turn_retry", turn=turn, error=error_text(exc, limit=500), wait_s=wait)
+                    model_waited += wait
+                    if self.on_model_wait is not None:
+                        self.on_model_wait(wait)
                     await self._blip_sleep(wait)
                     if self.killswitch.stopped:
                         result.status, result.summary = "stopped", self.killswitch.reason or "stopped"

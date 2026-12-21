@@ -299,6 +299,7 @@ class Session:
         # When and after which command a line last moved keyboard focus
         # (SessionBrain); a focus report older than that does not count.
         self.focus_moved_t = 0.0
+        self.focus_reported = False  # the client has sent an ax_focus report (dispatch.keys_focus)
         self.focus_moved_serial = 0
         self.held = set()
         # Text typed since the last Return, for the whole session: every task,
@@ -827,6 +828,8 @@ class Session:
                 self.state.pop("frontmost_bundle", None)
                 self.state.update(d)
                 self.state_t = time.monotonic()
+                if isinstance(d.get("ax_focus"), dict):
+                    self.focus_reported = True  # this client sends focus reports
                 if "drive_consent" in d:
                     self.consent = self.drive_consent(d["drive_consent"])
                     if not self.consent and self.mode == "drive":
@@ -1229,7 +1232,10 @@ class Session:
         try:
             await self.publish_tasks()
             await self.label("Thinking")
-            async with asyncio.timeout(self.cfg.max_seconds):
+            async with asyncio.timeout(self.cfg.max_seconds) as limit:
+                # A wait for the model (a rate limit's Retry-After) does not
+                # count against the task's time.
+                b.on_model_wait = lambda s: limit.reschedule((limit.when() or 0) + s)
                 await self.fresh(allow_held=True)
                 self.planning = b
                 try:

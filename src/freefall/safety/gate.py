@@ -1356,6 +1356,8 @@ def ansi_c_spells_command(text: str) -> bool:
 
 # text_rules asks before text with such an escape (ansi_c_spells_command).
 ESCAPED_REASON = "types text spelled in escape codes"
+# Space or a line break would press whatever has focus, and nothing names it.
+UNKNOWN_FOCUS = "the focused element is unknown"
 
 
 # normalize_for_deny joins its readings with this: a line break ends each
@@ -2197,7 +2199,7 @@ class SafetyGate:
             score, ms, backend = await self.risk(cmd, frame, context, under, targets)
             floor = self.floor(cmd, under, targets)
             if not floor and presses_focus(cmd) and not command_element(cmd) and not targets and not under:
-                floor = "the focused element is unknown"
+                floor = UNKNOWN_FOCUS
             if not floor and presses_return(cmd):
                 # A known text field with focus is no reason to trust the
                 # score: Return in a chat composer sends, and a low score let
@@ -2214,7 +2216,7 @@ class SafetyGate:
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text; the space or line break after it
                 # presses whatever took focus.
-                floor = "the focused element is unknown"
+                floor = UNKNOWN_FOCUS
             if score is None:
                 # No usable score (a broken decider, see risk()): ask rather
                 # than read nothing as "no risk".

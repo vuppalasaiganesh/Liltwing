@@ -149,6 +149,97 @@ import Testing
         #expect(!h.isStale(seq: nil, now: 9.0))
     }
 
+    @Test func changesFarFromTheTargetDoNotMakeItStaleEvenWhenTheirBoxCoversIt() {
+        var h = FrameHistory(staleMs: 1500)
+        h.record(seq: 1, ts: 0.0, changedRect: nil)
+        // Text streaming at the right and the clock at the top left: their
+        // box covers the whole frame, the tiles cover neither click below.
+        h.record(seq: 2, ts: 1.0, changedRect: [40, 0, 1200, 800],
+                 changedTiles: [[40, 0, 40, 41], [1000, 200, 240, 600]])
+        #expect(!h.isStale(seq: 1, now: 3.0, point: (300, 300)))
+        #expect(h.isStale(seq: 1, now: 3.0, point: (1100, 400)))
+        #expect(h.isStale(seq: 1, now: 3.0, point: (60, 20)))
+        // Without tiles the box still counts, as before.
+        h.record(seq: 3, ts: 2.0, changedRect: [40, 0, 1200, 800])
+        #expect(h.isStale(seq: 1, now: 3.0, point: (300, 300)))
+        // Empty tiles: nothing changed.
+        var q = FrameHistory(staleMs: 1500)
+        q.record(seq: 1, ts: 0.0, changedRect: nil)
+        q.record(seq: 2, ts: 1.0, changedRect: [], changedTiles: [])
+        #expect(!q.isStale(seq: 1, now: 3.0, point: (300, 300)))
+    }
+
+    /// A 1280 x 800 frame's grid (256 x 160 points, 5 px apart), white,
+    /// with `paint` (frame px rects [x, y, w, h]) set to `value`.
+    static func grid(_ paint: [[Int]] = [], value: UInt8 = 0) -> [UInt8] {
+        var g = [UInt8](repeating: 255, count: FrameHistory.gridCols * FrameHistory.gridRows)
+        for r in paint {
+            for y in r[1]..<(r[1] + r[3]) where y % 5 == 2 {
+                for x in r[0]..<(r[0] + r[2]) where x % 5 == 2 { g[(y / 5) * FrameHistory.gridCols + x / 5] = value }
+            }
+        }
+        return g
+    }
+
+    @Test func aBlinkingTextCursorNextToTheClickDoesNotMakeItStale() {
+        // TextEdit: the model's frame has the cursor on, the newest has it
+        // off; the click is 30 px away. Clicks in documents were refused
+        // every time, 6 s after the frame (a slow model and risk check).
+        let text = [[100, 300, 200, 14]]  // a line of text, the same in both
+        var h = FrameHistory(staleMs: 1500)
+        h.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(text + [[332, 298, 2, 18]]), width: 1280, height: 800)
+        h.record(seq: 2, ts: 0.5, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]],
+                 grid: Self.grid(text), width: 1280, height: 800)
+        #expect(!h.isStale(seq: 1, now: 6.0, point: (302, 306)))
+        // Back on again in a later frame: the same picture as the model's.
+        h.record(seq: 3, ts: 1.0, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]],
+                 grid: Self.grid(text + [[332, 298, 2, 18]]), width: 1280, height: 800)
+        #expect(!h.isStale(seq: 1, now: 6.0, point: (302, 306)))
+    }
+
+    @Test func somethingElseAtTheClickStillMakesItStale() {
+        let before = Self.grid([[100, 300, 200, 14]])
+        var h = FrameHistory(staleMs: 1500)
+        h.record(seq: 1, ts: 0.0, changedRect: nil, grid: before, width: 1280, height: 800)
+        // A sheet slid over the target: a wide change, not a thin line.
+        h.record(seq: 2, ts: 1.0, changedRect: [200, 250, 400, 200], changedTiles: [[200, 240, 400, 240]],
+                 grid: Self.grid([[200, 250, 400, 200]], value: 120), width: 1280, height: 800)
+        #expect(h.isStale(seq: 1, now: 3.0, point: (250, 306)))
+        // A list that scrolled: the line moved down 20 px.
+        var q = FrameHistory(staleMs: 1500)
+        q.record(seq: 1, ts: 0.0, changedRect: nil, grid: before, width: 1280, height: 800)
+        q.record(seq: 2, ts: 1.0, changedRect: [100, 300, 200, 34], changedTiles: [[80, 280, 240, 80]],
+                 grid: Self.grid([[100, 320, 200, 14]]), width: 1280, height: 800)
+        #expect(q.isStale(seq: 1, now: 3.0, point: (150, 306)))
+        // A tall thin line is not a text cursor (a divider that moved).
+        var t = FrameHistory(staleMs: 1500)
+        t.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(), width: 1280, height: 800)
+        t.record(seq: 2, ts: 1.0, changedRect: [300, 100, 3, 400], changedTiles: [[280, 80, 40, 440]],
+                 grid: Self.grid([[302, 100, 2, 400]]), width: 1280, height: 800)
+        #expect(t.isStale(seq: 1, now: 3.0, point: (310, 300)))
+    }
+
+    @Test func withoutBothPicturesANearbyChangeStillCounts() {
+        var h = FrameHistory(staleMs: 1500)
+        h.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(), width: 1280, height: 800)
+        // A change near the target with no grid (cannot tell what it is).
+        h.record(seq: 2, ts: 1.0, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]])
+        #expect(h.isStale(seq: 1, now: 3.0, point: (302, 306)))
+        // A heartbeat after a frame with a grid: that grid is the picture now.
+        var q = FrameHistory(staleMs: 1500)
+        q.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(), width: 1280, height: 800)
+        q.record(seq: 2, ts: 1.0, changedRect: [330, 295, 5, 21], changedTiles: [[320, 280, 40, 40]],
+                 grid: Self.grid(), width: 1280, height: 800)
+        q.record(seq: 3, ts: 2.0, changedRect: [])
+        #expect(!q.isStale(seq: 1, now: 3.0, point: (302, 306)))
+        // A different frame size (the display changed): stale.
+        var d = FrameHistory(staleMs: 1500)
+        d.record(seq: 1, ts: 0.0, changedRect: nil, grid: Self.grid(), width: 1280, height: 800)
+        d.record(seq: 2, ts: 1.0, changedRect: [0, 0, 1280, 832], changedTiles: [[0, 0, 1280, 832]],
+                 grid: Self.grid(), width: 1280, height: 832)
+        #expect(d.isStale(seq: 1, now: 3.0, point: (302, 306)))
+    }
+
     @Test func heartbeatsNeverMakeACommandStale() {
         var h = FrameHistory(staleMs: 1500)
         h.record(seq: 1, ts: 0.0, changedRect: [0, 0, 872, 576])

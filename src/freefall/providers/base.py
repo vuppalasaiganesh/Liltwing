@@ -80,6 +80,10 @@ class ProviderError(RuntimeError):
 BLIP_STATUS = frozenset({429, 500, 502, 503, 504})
 BLIP_WAIT_S = 1.0
 BLIP_MAX_WAIT_S = 5.0
+# A rate limit (429) says when it frees up. A free plan's per-minute limit
+# holds about one planner turn (Groq: 6,000 to 8,000 input tokens a minute,
+# Retry-After 40 to 60 s), so a 5 s wait always failed again: wait it out.
+RATE_LIMIT_MAX_WAIT_S = 60.0
 _HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
 
 
@@ -121,11 +125,14 @@ def _network(e: BaseException) -> bool:
 
 def blip_delay(exc: BaseException) -> float | None:
     """Seconds to wait before planning the turn once more, or None when the
-    failure is not a blip. Retry-After is honoured up to BLIP_MAX_WAIT_S."""
+    failure is not a blip. Retry-After is honoured up to BLIP_MAX_WAIT_S, or
+    RATE_LIMIT_MAX_WAIT_S for a rate limit."""
     for e in _chain(exc):
-        if _status(e) in BLIP_STATUS:
+        status = _status(e)
+        if status in BLIP_STATUS:
             wait = getattr(e, "retry_after", None)
-            return min(BLIP_MAX_WAIT_S, wait) if wait is not None else BLIP_WAIT_S
+            cap = RATE_LIMIT_MAX_WAIT_S if status == 429 else BLIP_MAX_WAIT_S
+            return min(cap, wait) if wait is not None else BLIP_WAIT_S
         if _network(e):
             return BLIP_WAIT_S
     return None
