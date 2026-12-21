@@ -7,7 +7,7 @@ import FreefallCore
 public struct ExecOutcome: Sendable {
     public var ok: Bool
     public var error: String?
-    /// How it was done: "ax-press", "ax-focus", "ax-insert", "ax-value", "ax-confirm", "pid-events",
+    /// How it was done: "ax-press", "ax-focus", "ax-select", "ax-insert", "ax-value", "ax-confirm", "pid-events",
     /// "hid-events", "dry-run", "virtual", "noop".
     public var via: String
     /// Session-clock time when the OS event (or AX call) was issued.
@@ -444,6 +444,14 @@ public final class Executor {
             if let p = cursor, let hit = app.elementOrDeepest(at: p) {
                 if let out = axClick(hit, planned: planned, cursor: p) { return out }
             }
+        case .click(_, _, .left, let count) where count > 1:
+            if let p = cursor, let hit = app.elementOrDeepest(at: p) {
+                if let out = axSelect(hit, clicks: count, planned: planned, cursor: p) { return out }
+            }
+        case .double:
+            if let p = cursor, let hit = app.elementOrDeepest(at: p) {
+                if let out = axSelect(hit, clicks: 2, planned: planned, cursor: p) { return out }
+            }
         case .type(let text):
             if let out = axType(text, app: app, planned: planned) { return out }
         case .press(let keys) where Self.isSelectAll(keys, held: planHeld):
@@ -496,6 +504,28 @@ public final class Executor {
                 let t = clock.now()
                 guard n.perform(kAXPressAction) else { return nil }
                 return ExecOutcome(ok: true, via: "ax-press", postedAt: t, observed: n.summary, planned: planned, cursor: cursor)
+            }
+            node = n.parent
+        }
+        return nil
+    }
+
+    /// A double or triple click on text, done the way `axClick` does a
+    /// single one: focus the text element, then select the word or the
+    /// paragraph under the point. Nil (fall back to events) off text, in a
+    /// password field, or when the element cannot select.
+    func axSelect(_ hit: AXNode, clicks: Int, planned: [OSEvent], cursor: CGPoint) -> ExecOutcome? {
+        var node: AXNode? = hit
+        for _ in 0..<4 {
+            guard let n = node else { break }
+            if n.isText {
+                guard !n.isSecure else { return nil }
+                let t = clock.now()
+                guard n.set(kAXFocusedAttribute, kCFBooleanTrue), n.selectUnit(at: cursor, clicks: clicks) else { return nil }
+                lastFocused = n
+                var obs = n.summary
+                obs["selected"] = clicks >= 3 ? "paragraph" : "word"
+                return ExecOutcome(ok: true, via: "ax-select", postedAt: t, observed: obs, planned: planned, cursor: cursor)
             }
             node = n.parent
         }

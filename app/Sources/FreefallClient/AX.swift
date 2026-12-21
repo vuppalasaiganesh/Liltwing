@@ -117,42 +117,101 @@ public struct AXNode: CustomStringConvertible {
     /// Puts the text insertion point where a click at `p` (global points)
     /// would: before the character under it, or after it when `p` is on its
     /// right half (not after a line break: a click right of a line's end
-    /// stays on that line). Background clicks only focus a text element, so
-    /// without this, words typed after `click` at the end of a line went in
-    /// wherever the insertion point was (a document just opened: its start).
-    /// False when the element cannot say or set it.
+    /// stays on that line); below the last line, at the end of the text;
+    /// above the first, at its start. Background clicks only focus a text
+    /// element, so without this, words typed after `click` at the end of a
+    /// line went in wherever the insertion point was (a document just
+    /// opened: its start). False when the element cannot say or set it.
     @discardableResult
     public func placeInsertionPoint(at p: CGPoint) -> Bool {
         guard isSettable(kAXSelectedTextRangeAttribute) else { return false }
-        let count = (attr(kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
-        func caretAt(_ index: Int) -> Bool {
-            var caret = CFRange(location: index, length: 0)
-            guard let cv = AXValueCreate(.cfRange, &caret) else { return false }
-            return set(kAXSelectedTextRangeAttribute, cv)
+        let count = characterCount
+        if let count, let edge = edgeIndex(at: p, count: count) { return select(CFRange(location: edge, length: 0)) }
+        guard let hit = character(at: p) else { return false }
+        if let count, hit.location >= count { return select(CFRange(location: count, length: 0)) }
+        var one = CFRange(location: hit.location, length: max(1, hit.length))
+        let index = Self.insertionIndex(hit: hit.location, length: one.length, bounds: bounds(of: one),
+                                        text: string(for: &one), x: p.x)
+        return select(CFRange(location: index, length: 0))
+    }
+
+    /// Selects what a double click (a word) or a triple click (a paragraph,
+    /// with its line break) at `p` would: background double clicks reached
+    /// a text view as events it ignores when not in front, so `type` after
+    /// one went in at the insertion point instead of over the word. A click
+    /// past the text only moves the insertion point. False when the element
+    /// cannot say or set it.
+    @discardableResult
+    public func selectUnit(at p: CGPoint, clicks: Int) -> Bool {
+        guard isSettable(kAXSelectedTextRangeAttribute), let count = characterCount, count > 0 else { return false }
+        if edgeIndex(at: p, count: count) != nil { return placeInsertionPoint(at: p) }
+        guard let hit = character(at: p) else { return false }
+        let index = min(hit.location, count - 1)
+        let start = max(0, index - Self.unitWindow)
+        var window = CFRange(location: start, length: min(count, index + Self.unitWindow) - start)
+        guard let text = string(for: &window),
+              let unit = Self.unitRange(in: text, at: index - start, clicks: clicks) else { return false }
+        return select(CFRange(location: start + unit.location, length: unit.length))
+    }
+
+    /// How far either side of a click `selectUnit` reads to find its word or paragraph.
+    static let unitWindow = 4096
+
+    /// The word (`clicks` 2) or paragraph (3) around UTF-16 offset `at` of
+    /// `text`, as a text view selects it: off a word, the run of spaces or
+    /// the one character there.
+    static func unitRange(in text: String, at offset: Int, clicks: Int) -> NSRange? {
+        let s = text as NSString
+        guard offset >= 0, offset < s.length else { return nil }
+        if clicks >= 3 { return s.paragraphRange(for: NSRange(location: offset, length: 0)) }
+        var word: NSRange?
+        s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [.byWords, .substringNotRequired]) {
+            _, r, _, stop in
+            if NSLocationInRange(offset, r) { word = r; stop.pointee = true }
+            if r.location > offset { stop.pointee = true }
         }
+        if let word { return word }
+        let blank: (unichar) -> Bool = { $0 == 0x20 || $0 == 0x09 }
+        guard blank(s.character(at: offset)) else { return s.rangeOfComposedCharacterSequence(at: offset) }
+        var lo = offset, hi = offset + 1
+        while lo > 0, blank(s.character(at: lo - 1)) { lo -= 1 }
+        while hi < s.length, blank(s.character(at: hi)) { hi += 1 }
+        return NSRange(location: lo, length: hi - lo)
+    }
+
+    var characterCount: Int? { (attr(kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue }
+
+    /// The character a point lands on, as the element answers AXRangeForPosition.
+    func character(at p: CGPoint) -> CFRange? {
         var point = p
         guard let pv = AXValueCreate(.cgPoint, &point),
               let raw = attr(kAXRangeForPositionParameterizedAttribute, pv), CFGetTypeID(raw) == AXValueGetTypeID()
-        else {
-            // No character there (TextEdit: the empty part of the page below
-            // the text). A click below the last line goes to the end of the
-            // text, above the first line to its start.
-            guard let count else { return false }
-            if count == 0 { return caretAt(0) }
-            if let last = bounds(of: CFRange(location: count - 1, length: 1)), p.y > last.maxY { return caretAt(count) }
-            if let first = bounds(of: CFRange(location: 0, length: 1)), p.y < first.minY { return caretAt(0) }
-            return false
-        }
+        else { return nil }
         var hit = CFRange()
-        guard AXValueGetValue(raw as! AXValue, .cfRange, &hit), hit.location >= 0 else { return false }
-        if let count, hit.location >= count { return caretAt(count) }
-        var one = CFRange(location: hit.location, length: max(1, hit.length))
-        var text: String?
-        if let rv = AXValueCreate(.cfRange, &one) {
-            text = attr(kAXStringForRangeParameterizedAttribute, rv) as? String
-        }
-        return caretAt(Self.insertionIndex(hit: hit.location, length: one.length, bounds: bounds(of: one), text: text,
-                                           x: p.x))
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &hit), hit.location >= 0 else { return nil }
+        return hit
+    }
+
+    /// For a point below the text's last line, its end; above the first
+    /// line, its start; else nil. Asked before AXRangeForPosition, which
+    /// TextEdit answers with the first character for the empty page below
+    /// the text.
+    func edgeIndex(at p: CGPoint, count: Int) -> Int? {
+        guard count > 0 else { return 0 }
+        if let last = bounds(of: CFRange(location: count - 1, length: 1)), last.height > 0, p.y > last.maxY { return count }
+        if let first = bounds(of: CFRange(location: 0, length: 1)), first.height > 0, p.y < first.minY { return 0 }
+        return nil
+    }
+
+    func string(for range: inout CFRange) -> String? {
+        guard let rv = AXValueCreate(.cfRange, &range) else { return nil }
+        return attr(kAXStringForRangeParameterizedAttribute, rv) as? String
+    }
+
+    func select(_ range: CFRange) -> Bool {
+        var r = range
+        guard let rv = AXValueCreate(.cfRange, &r) else { return false }
+        return set(kAXSelectedTextRangeAttribute, rv)
     }
 
     /// Where the characters in `range` are drawn (global points), if the element says.
